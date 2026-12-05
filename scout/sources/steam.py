@@ -1,6 +1,7 @@
 """Steam sources (PC). No key needed except IStoreService/GetAppList (full catalog, optional)."""
 from __future__ import annotations
 
+import json
 from datetime import datetime
 
 from .. import config
@@ -17,6 +18,31 @@ def featured(cc: str = "us") -> dict[str, list[dict]]:
              "currency": it.get("currency"), "header": it.get("header_image")}
             for it in (d.get(key) or {}).get("items", []) if it.get("type", 0) == 0
         ]
+    return out
+
+
+GAME_ITEM_TYPE = 0  # StoreItem type in Steam's store services: 0 game, 4 DLC, 10 hardware, ...
+
+
+def weekly_top_sellers(cc: str = "us", count: int = 100) -> list[dict]:
+    """Steam's weekly top sellers by revenue (store.steampowered.com/charts/topsellers), games only, in rank order.
+
+    Same keyless Web API family as GetMostPlayedGames. Hardware (Steam Deck) and DLC are dropped, so `rank` is the
+    rank among games and `store_rank` the rank on Steam's own chart."""
+    payload = {"country_code": cc.upper(), "context": {"language": "english", "country_code": cc.upper()},
+               "data_request": {"include_basic_info": True}, "page_start": 0, "page_count": count}
+    d = fetch("https://api.steampowered.com/IStoreTopSellersService/GetWeeklyTopSellers/v1/", "steam_api",
+              params={"input_json": json.dumps(payload, separators=(",", ":"))}).json()
+    return parse_weekly_top_sellers(d)
+
+
+def parse_weekly_top_sellers(d: dict) -> list[dict]:
+    out = []
+    for r in (d.get("response") or {}).get("ranks") or []:
+        item = r.get("item") or {}
+        if not r.get("appid") or item.get("type", GAME_ITEM_TYPE) != GAME_ITEM_TYPE:
+            continue
+        out.append({"appid": str(r["appid"]), "rank": len(out) + 1, "store_rank": r.get("rank"), "name": item.get("name")})
     return out
 
 

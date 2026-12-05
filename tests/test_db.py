@@ -15,6 +15,38 @@ def events(app_id: int) -> list[str]:
     return [r["kind"] for r in db.q("SELECT kind FROM app_events WHERE app_id=%s ORDER BY id", (app_id,))]
 
 
+def test_worker_and_server_can_migrate_at_the_same_time(database, tmp_path, monkeypatch):
+    """Worker and server both run migrations at start; the slower one used to crash on the duplicate version."""
+    import threading
+
+    mig = tmp_path / "migrations"
+    mig.mkdir()
+    for f in sorted(db.MIGRATIONS.glob("*.sql")):
+        (mig / f.name).write_text(f.read_text())
+    # Not idempotent on purpose: a second application would fail on the existing table.
+    (mig / "999_race_probe.sql").write_text("CREATE TABLE race_probe (x int); SELECT pg_sleep(0.4);")
+    monkeypatch.setattr(db, "MIGRATIONS", mig)
+    results: list = []
+
+    def run():
+        try:
+            results.append(db.migrate())
+        except Exception as e:  # noqa: BLE001 - the test reports any failure
+            results.append(e)
+
+    try:
+        threads = [threading.Thread(target=run) for _ in range(2)]
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join()
+        assert not [r for r in results if isinstance(r, Exception)], results
+        assert sorted(results) == [[], ["999_race_probe"]]
+    finally:
+        db.x("DROP TABLE IF EXISTS race_probe")
+        db.x("DELETE FROM schema_migrations WHERE version='999_race_probe'")
+
+
 # ------------------------------------------------------------------------------------------ ingest
 def test_new_full_app(clean):
     app_id, ev = ingest.upsert_app(ios_record(), "new_feed")
@@ -32,7 +64,31 @@ def test_new_full_app(clean):
 
 def test_old_release_is_not_a_new_release(clean):
     _, ev = ingest.upsert_app(ios_record(released_at=date.today() - timedelta(days=400)))
-    assert ev == ["first_seen"]
+    assert "first_seen" in ev and "new_release" not in ev
+
+
+def test_store_reported_update_on_first_full_record(clean):
+    # Released long ago, current version published by the store 3 days ago: a real update (store date + version)
+    upd = datetime.now(timezone.utc) - timedelta(days=3)
+    app_id, ev = ingest.upsert_app(ios_record(released_at=date.today() - timedelta(days=400), store_updated_at=upd, version="2.4.0"))
+    assert "version_update" in ev
+    e = db.q1("SELECT occurred_at, old, new FROM app_events WHERE app_id=%s AND kind='version_update'", (app_id,))
+    assert e["old"] is None and e["new"]["version"] == "2.4.0" and e["new"]["first_seen"] is True
+    assert abs((e["occurred_at"] - upd).total_seconds()) < 1
+    # First seen as a partial RSS row, then the full Lookup: same rule, once
+    ingest.upsert_app(ios_record(store_id="6700000077", bundle_id="com.example.p", full=False, version=None, source="itunes_rss"))
+    _, ev2 = ingest.upsert_app(ios_record(store_id="6700000077", bundle_id="com.example.p", released_at=date.today() - timedelta(days=90),
+                                          store_updated_at=upd, version="1.1"))
+    assert ev2.count("version_update") == 1
+
+
+def test_no_store_reported_update_for_first_release_or_old_update(clean):
+    old_upd = datetime.now(timezone.utc) - timedelta(days=45)
+    _, ev = ingest.upsert_app(ios_record(released_at=date.today() - timedelta(days=400), store_updated_at=old_upd))
+    assert "version_update" not in ev                       # older than 30 days
+    _, ev = ingest.upsert_app(ios_record(store_id="6700000078", bundle_id="com.example.q", released_at=date.today(),
+                                         store_updated_at=datetime.now(timezone.utc)))
+    assert "version_update" not in ev                       # the first release itself
 
 
 def test_partial_rows_fill_gaps_but_never_overwrite(clean):
@@ -104,6 +160,16 @@ def test_counterparts_link_both_ways(clean):
     and_id, _ = ingest.upsert_app(android_record())
     assert db.val("SELECT counterpart_id FROM apps WHERE id=%s", (ios_id,)) == and_id
     assert db.val("SELECT counterpart_id FROM apps WHERE id=%s", (and_id,)) == ios_id
+
+
+def test_ios_page_shows_the_android_xray_of_the_same_game(clean):
+    ios_id, _ = ingest.upsert_app(ios_record())
+    and_id, _ = ingest.upsert_app(android_record())
+    db.x("""INSERT INTO xray_reports(app_id, package, input_source, status, engine, engine_version, sdk_count)
+            VALUES (%s, 'com.example.boltsort', 'apkpure', 'done', 'Unity', '6000.0.1f1', 12)""", (and_id,))
+    ios = queries.get_app(ios_id)
+    assert ios["xray"]["engine"] == "Unity" and ios["xray"]["from_counterpart"] is True
+    assert "from_counterpart" not in queries.get_app(and_id)["xray"]
 
 
 def test_removed_and_relisted(clean):
@@ -210,6 +276,15 @@ def test_publisher_store_evidence_and_generic_hosts(clean):
     assert rows[by_name] == _pub("voodoo") and rows[by_privacy] == _pub("voodoo") and rows[generic] is None
 
 
+def test_website_on_publisher_domain_alone_links(clean):
+    """website_domain weighs exactly the threshold (0.7); float rounding (1 - exp(ln 0.3)) must not drop it."""
+    dev = _dev("Example Partner", website="https://www.voodoo.io")
+    publishers.detect_store_evidence()
+    publishers.resolve()
+    row = db.q1("SELECT publisher_id, publisher_score FROM developers WHERE id=%s", (dev,))
+    assert row["publisher_id"] == _pub("voodoo") and float(row["publisher_score"]) == 0.7
+
+
 def test_manual_publisher_is_never_overwritten(clean):
     dev = _dev("VOODOO")
     db.x("UPDATE developers SET publisher_id=%s, extra = extra || '{\"publisher_manual\": \"admin\"}' WHERE id=%s", (_pub("homa"), dev))
@@ -225,6 +300,28 @@ def test_app_ads_manager_domain(clean):
     publishers.detect_app_ads_evidence()
     publishers.resolve()
     assert db.val("SELECT publisher_id FROM developers WHERE id=%s", (dev,)) == _pub("voodoo")
+
+
+def test_app_ads_overlap_evidence_is_stable_between_runs(clean):
+    """The shared-lines detail must not depend on set order, or every run adds another evidence row."""
+    dev = _dev("Partner Studio", website="https://partner-studio.com")
+    shared = [{"system": f"net{i}.com", "account": f"acc-{i}", "rel": "DIRECT"} for i in range(14)]
+    db.x("INSERT INTO app_ads_txt(domain, http_status, lines, variables) VALUES ('partner-studio.com', 200, %s, '{}')", (db.j(shared),))
+    db.x("INSERT INTO app_ads_txt(domain, http_status, lines, variables) VALUES ('voodoo.io', 200, %s, '{}')", (db.j(shared),))
+    for _ in range(3):
+        publishers.detect_app_ads_evidence()
+    rows = db.q("SELECT detail FROM publisher_evidence WHERE developer_id=%s AND kind='app_ads_overlap'", (dev,))
+    assert len(rows) == 1 and rows[0]["detail"]["shared"] == sorted(rows[0]["detail"]["shared"])
+
+
+def test_repeated_evidence_of_one_kind_counts_once(clean):
+    dev = _dev("Example Partner", website="https://www.voodoo.io")
+    publishers.detect_store_evidence()
+    db.x("UPDATE developers SET website='https://voodoo.io/studio' WHERE id=%s", (dev,))  # site moved: a 2nd row
+    publishers.detect_store_evidence()
+    assert db.val("SELECT count(*) FROM publisher_evidence WHERE developer_id=%s AND kind='website_domain'", (dev,)) == 2
+    publishers.resolve()
+    assert float(db.val("SELECT publisher_score FROM developers WHERE id=%s", (dev,))) == 0.7  # not 0.91
 
 
 # ------------------------------------------------------------------------------------ search filters
@@ -323,3 +420,47 @@ def test_saved_search_alert_filters_new_games(clean):
     assert alerts.evaluate()["alerts"] == 1
     assert db.val("SELECT body FROM alert_events") == "Galaxy Merge launched"
     assert alerts.evaluate()["alerts"] == 0
+
+
+# ------------------------------------------------------------------------------------------ release dates / movers
+def test_upcoming_preorders_are_not_new_releases(clean):
+    today = date.today()
+    out_now, _ = ingest.upsert_app(ios_record())
+    soon, _ = ingest.upsert_app(ios_record(store_id="6700000009", bundle_id="com.example.soon", title="Soon Sort",
+                                           released_at=today + timedelta(days=40)))
+    new = queries.search_apps({"released_within_days": 7}, 50, 0)
+    assert [r["id"] for r in new["items"]] == [out_now]
+    upcoming = queries.search_apps({"upcoming": "true", "sort": "release_soon"}, 50, 0)
+    assert [r["id"] for r in upcoming["items"]] == [soon]
+    assert queries.upcoming_count() == 1
+    assert [r["id"] for r in queries.search_apps({}, 50, 0)["items"]] == [out_now, soon]  # default sort: upcoming last
+    counts = queries.overview()
+    assert counts["new_7d"] == 1 and counts["upcoming"] == 1
+    pulse = queries.pulse(30)
+    assert all(str(r["week"]) <= str(today) for r in pulse["tag_trend"])
+    assert pulse["current_week"] <= today
+
+
+def _run_at(chart_ids: list[int], hours_ago: float) -> None:
+    ingest.record_chart("ios", "us", "top_free", "6014", chart_ids, "itunes_rss")
+    db.x("UPDATE chart_runs SET captured_at = now() - make_interval(secs => %s) WHERE id = (SELECT max(id) FROM chart_runs)",
+         (hours_ago * 3600,))
+
+
+def test_movers_use_the_oldest_capture_while_history_is_short(clean):
+    a, _ = ingest.upsert_app(ios_record())
+    b, _ = ingest.upsert_app(ios_record(store_id="6700000002", bundle_id="com.example.two", title="Two"))
+    _run_at([a, b], 0)
+    assert "Only one capture" in queries.top_movers(days=1)["note"]
+    db.x("DELETE FROM chart_runs")
+    _run_at([a, b], 5)
+    _run_at([b, a], 0)
+    m = queries.top_movers(days=1)
+    assert m["partial"]["window"] == "1 day" and m["partial"]["full_from"] > m["compared_to"]
+    assert [r["id"] for r in m["climbers"]] == [b] and [r["id"] for r in m["fallers"]] == [a]
+    six = queries.top_movers(hours=6)
+    assert six["partial"]["window"] == "6 hours"
+    assert queries.top_movers(hours=4)["partial"] is None  # 5 h old run covers a 4 h window
+    _run_at([a, b], 26)
+    full = queries.top_movers(days=1)
+    assert full["partial"] is None and full["compared_to"] < m["compared_to"]

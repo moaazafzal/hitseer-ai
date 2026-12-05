@@ -1,6 +1,6 @@
 # Progress
 
-## Status (2026-12-05, evening)
+## Status (2026-12-05, night)
 
 Version 1.0 is built, tested and collecting. Phases 0-6 of [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md) are done;
 every feature's status is in [FEATURE_PARITY.md](FEATURE_PARITY.md).
@@ -8,22 +8,24 @@ every feature's status is in [FEATURE_PARITY.md](FEATURE_PARITY.md).
 | | |
 | --- | --- |
 | Web app | <http://127.0.0.1:8710>, user `admin`, password in `data/admin-password.txt` (change it in Settings) |
-| Processes | worker and server running in the background (nohup); LaunchAgents written, not installed yet (owner step) |
-| Tests | 118 offline passed, 5 live passed, all pages checked in Chrome (light; dark spot-checked) |
-| Repo | github.com/moaazafzal/aqua-scout (private) |
+| Processes | worker (28 jobs) and server running in the background (nohup); LaunchAgents written, not installed yet (owner step) |
+| Tests | 137 offline passed, 5 live passed; all 31 page views load in Chrome with no console or API errors |
+| Repo | github.com/moaazafzal/hitvane (private) |
 
-## Data after the first collection day
+## Data after the first collection day (22:30)
 
 | | Count |
 | --- | --- |
-| iOS games | 14,376 (8,567 with full Lookup details at 18:15; the rest are queued, 3,000 per 20 minutes) |
-| Android games | 252 with full details; 4,999 packages queued for discovery (250 an hour) |
-| Steam games | 160 |
-| Studios | 8,975 (21 linked to a publisher with evidence) |
-| Chart captures | 918 in the first 24 h (600 a day + US hourly) |
+| iOS games | 16,538 (enrichment runs 3,000 per 20 minutes) |
+| Android games | 1,101 with full details; 7,207 apps wait in the discovery queue (250 Play packages an hour) |
+| Steam games | 261 (weekly top 100 sellers added) |
+| Studios | 10,345 (58 linked to a publisher with evidence, see the log) |
+| Chart captures | 940 in the last 24 h (600 a day + US hourly) |
 | App Store reviews | 12,416 |
-| Ad creatives | 1,318 from AdScope (410 linked to tracked games) |
-| Change events | 17,057 (first seen, new releases; updates and transfers start once apps are seen twice) |
+| Ad creatives | 1,318 from AdScope (410 linked to tracked games); media links expired, every ad keeps its ad-library page |
+| Change events | 27,470, of which 7,231 version updates (store-reported for the last 30 days, then detected) |
+| X-Ray reports | 12 (Android builds via APKPure; 10 more every 6 h, biggest games first) |
+| Upcoming games | 25 announced pre-orders / coming-soon pages, kept out of release counts |
 | Database | first nightly backup taken; see Data health for the current size |
 
 ## Log
@@ -64,12 +66,39 @@ every feature's status is in [FEATURE_PARITY.md](FEATURE_PARITY.md).
   and midcore; 531 wrong tags removed, 17 real strategy games added).
 - Added: εxodus tracker import job (needs a free token), promo video links on app pages, apkeep check in `doctor`,
   `.env.example`, LaunchAgent installer, test suite, docs.
+- **Renamed to Hitvane** (owner asked for "AppsScout" or another free name). "AppScout" is a live app
+  market-research product (appscout.app), so "AppsScout" would be one letter from a competitor; "Hitvane" had no
+  product, US trademark hit or domain registration (hitvane.com/.ai/.io free on 2026-12-05). Desk check only, see
+  [AGENTS.md](AGENTS.md#name). UI, docs, User-Agent, API title, LaunchAgent labels and the repo name changed;
+  internal code names (`scout`, `SCOUT_`, database `aquascout`) stay.
+- Owner: "nothing in Updates, Ad Library expired, X-Ray empty". Fixed:
+  - **Updates:** a game first seen with a version released in the last 30 days now gets a store-reported update
+    (version, notes, date from the store); migration 003 backfilled them: 7,231 updates instead of 0.
+  - **Ad Library:** the AdScope captures end on 2026-08-24 and ad networks sign media links for a few days, so the
+    previews cannot load. Cards now show the ad text, "media link expired <date>" and a link to the ad's page in the
+    public Meta / TikTok / Google ad library (filled for all 1,318). A Meta token kept in `ad_snapshot_url` could
+    have leaked through `landing_url` / `raw`: removed (migration 004) and never stored again.
+  - **X-Ray:** new `xray_auto` job (every 6 h) downloads and X-Rays the 10 biggest Android games without a recent
+    report (APKPure, detect mode, disk guard). First run: 10 games (Royal Match, Candy Crush, Free Fire, Roblox,
+    Ludo King, 8 Ball Pool, Talking Tom, Hill Climb Racing, Temple Run 2, Block Blast), 11-36 SDKs each.
+- Checked every page again and fixed: worker and server crashed at start when both applied a migration at once
+  (advisory lock now); a studio whose website is on a publisher's domain never linked (score 0.7 computed as
+  0.6999…; Dream Games, Easybrain, Tripledot, Peak, Century Games; 58 links now, all with evidence); app-ads.txt
+  evidence was rewritten on every run (unsorted sample; migration 005 clears the duplicates) and repeated evidence
+  of one kind stacked up the score (now strongest row per kind); Movers showed nothing before a day of history (now
+  compares with the oldest capture and says so, plus a 6-hour view); pre-orders with 2027 dates counted as new
+  releases and topped App Search (now an "Upcoming" view, labelled, sorted last); Pulse plotted the unfinished week
+  as a drop (labelled "so far"); Steam top sellers listed the Steam Deck and other hardware (games only now, plus
+  Steam's weekly top 100); the radar digest note pointed to a run that had already happened (a day's digest is
+  written the next evening; link to the latest); iOS pages ignored the Android X-Ray of the same game.
 
 ## Open
 
 1. Owner: `scripts/install-launchd.sh install` (auto-start at login, restart on crash).
 2. Owner: free tokens for Meta Ad Library, εxodus, Steam (see README).
-3. Review Movers / Opportunities once 7-14 days of history exist.
+3. Review Movers / Opportunities once 7-14 days of history exist (Movers already works on hours of history).
 4. Test data left in the live database from API checks: list "Test watch" with Royal Match iOS, alert rule "Watch
    updates", saved search "sort games", manual tag `match3` on Royal Match iOS, API key "test", AI ideas 1-3. Delete
    them in the UI when no longer useful.
+5. Before any public launch under the Hitvane name: EUIPO / WIPO / USPTO search by a professional (the rename check
+   was a desk check).

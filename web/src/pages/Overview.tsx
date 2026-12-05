@@ -19,7 +19,7 @@ export function Overview() {
       <div className="grid grid-cols-2 md:grid-cols-4 xl:grid-cols-8 gap-3">
         <Stat label="Games tracked" value={fmtCompact(c.games)} sub={`${fmtInt(c.ios)} iOS · ${fmtInt(c.android)} Android · ${fmtInt(c.steam)} Steam`} to="/search" />
         <Stat label="New today" value={fmtInt(c.new_today)} sub={`${fmtInt(c.new_yesterday)} yesterday`} to="/new?days=1" />
-        <Stat label="New (7 days)" value={fmtInt(c.new_7d)} to="/new?days=7" />
+        <Stat label="New (7 days)" value={fmtInt(c.new_7d)} sub={c.upcoming ? `${fmtInt(c.upcoming)} upcoming pre-orders` : undefined} to="/new?days=7" />
         <Stat label="Updates today" value={fmtInt(c.updates_today)} to="/updates" />
         <Stat label="Transfers (7 days)" value={fmtInt(c.transfers_7d)} to="/transfers" />
         <Stat label="Studios" value={fmtCompact(c.developers)} sub={`${fmtInt(c.linked_studios)} linked to publishers`} to="/studios" />
@@ -28,7 +28,17 @@ export function Overview() {
       </div>
       <div className="grid lg:grid-cols-3 gap-4">
         <Card title={<Link to="/radar" className="hover:text-accent">Daily Radar · {fmtDate(d.radar?.day)}</Link>} className="lg:col-span-1">
-          {d.radar?.summary ? <div className="text-[13px]"><Markdown text={d.radar.summary} /></div> : <div className="text-ink-2 text-[13px] mb-2">{fmtInt(d.radar?.stats?.total)} new games. AI digest appears after the next radar run.</div>}
+          {d.radar?.summary ? <div className="text-[13px]"><Markdown text={d.radar.summary} /></div> : (
+            <div className="text-[13px] mb-2">
+              <div className="text-ink-2">{fmtInt(d.radar?.stats?.total)} new mobile games so far. This day's AI digest is written once it is over (19:30 radar the next day).</div>
+              {d.digest?.summary && (
+                <details className="mt-2">
+                  <summary className="cursor-pointer link">Latest digest · {fmtDate(d.digest.day)}</summary>
+                  <div className="mt-1"><Markdown text={d.digest.summary} /></div>
+                </details>
+              )}
+            </div>
+          )}
           <div className="space-y-2 mt-3">
             {picks.length === 0 && <Empty title="No picks yet" />}
             {picks.map((p: any) => (

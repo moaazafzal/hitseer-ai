@@ -16,7 +16,8 @@ APP_COLS = """a.id, a.platform, a.store_id, a.bundle_id, a.title, a.icon_url, a.
 APP_FROM = "apps a LEFT JOIN developers d ON d.id = a.developer_id LEFT JOIN publishers p ON p.id = d.publisher_id"
 
 SORTS = {
-    "released": "a.released_at DESC NULLS LAST, a.id DESC",
+    "released": "(a.released_at > current_date) NULLS LAST, a.released_at DESC NULLS LAST, a.id DESC",  # upcoming last
+    "release_soon": "a.released_at ASC NULLS LAST, a.id",  # upcoming pre-orders: soonest first
     "updated": "a.store_updated_at DESC NULLS LAST",
     "first_seen": "a.first_seen_at DESC",
     "installs": "a.installs_exact DESC NULLS LAST, a.installs_min DESC NULLS LAST",
@@ -90,8 +91,11 @@ def _where(p: dict) -> tuple[list[str], list[Any]]:
         w.append("a.released_at <= %s")
         a.append(p["released_to"])
     if p.get("released_within_days"):
-        w.append("a.released_at >= current_date - %s::int")
+        # App Store pre-orders carry their future release date: they are not released yet, see `upcoming`.
+        w.append("a.released_at >= current_date - %s::int AND a.released_at <= current_date")
         a.append(int(p["released_within_days"]))
+    if p.get("upcoming") in (True, "true", "1"):
+        w.append("a.released_at > current_date")
     if p.get("updated_within_days"):
         w.append("a.store_updated_at >= now() - (%s || ' days')::interval")
         a.append(str(int(p["updated_within_days"])))
@@ -173,8 +177,13 @@ def get_app(app_id: int) -> dict | None:
     app["counterpart"] = db.q1("SELECT id, platform, store_id, title FROM apps WHERE id=%s", (app["counterpart_id"],)) if app.get("counterpart_id") else None
     app["tag_sources"] = db.q("SELECT tag, source, confidence FROM app_tag_sources WHERE app_id=%s ORDER BY tag", (app_id,))
     app["latest_ranks"] = latest_ranks(app_id)
-    app["xray"] = db.q1("""SELECT id, status, engine, engine_version, sdk_count, created_at, version_name FROM xray_reports
-                           WHERE app_id=%s ORDER BY created_at DESC LIMIT 1""", (app_id,))
+    xray_sql = """SELECT id, status, engine, engine_version, sdk_count, created_at, version_name FROM xray_reports
+                  WHERE app_id=%s ORDER BY created_at DESC LIMIT 1"""
+    app["xray"] = db.q1(xray_sql, (app_id,))
+    if not app["xray"] and app.get("counterpart_id"):
+        # X-Ray reads Android builds; the iOS listing of the same game shows its counterpart's report, labelled.
+        other = db.q1(xray_sql, (app["counterpart_id"],))
+        app["xray"] = {**other, "from_counterpart": True} if other else None
     app["ads_count"] = db.val("SELECT count(*) FROM ad_creatives WHERE app_id=%s", (app_id,))
     app["lists"] = db.q("SELECT l.id, l.name, l.kind FROM list_items li JOIN lists l ON l.id=li.list_id WHERE li.app_id=%s", (app_id,))
     app["provenance"] = {
@@ -297,7 +306,7 @@ def list_publishers() -> list[dict]:
                           (SELECT count(*) FROM developers d WHERE d.publisher_id=p.id) AS studios,
                           (SELECT count(*) FROM apps a JOIN developers d ON d.id=a.developer_id WHERE d.publisher_id=p.id AND a.is_game) AS games,
                           (SELECT count(*) FROM apps a JOIN developers d ON d.id=a.developer_id WHERE d.publisher_id=p.id AND a.is_game
-                             AND a.released_at >= current_date - 30) AS launches_30d,
+                             AND a.released_at >= current_date - 30 AND a.released_at <= current_date) AS launches_30d,
                           (SELECT count(*) FROM publisher_evidence e WHERE e.publisher_id=p.id) AS evidence
                    FROM publishers p ORDER BY launches_30d DESC, games DESC, p.name""")
 
@@ -353,24 +362,40 @@ def top_chart(platform: str, country: str, chart: str, category: str, at: dateti
             "previous_at": prev["captured_at"] if prev else None, "items": items}
 
 
-def top_movers(platform: str = "ios", country: str = "us", chart: str = "top_free", category: str = "6014", days: int = 1, limit: int = 30) -> dict:
+def top_movers(platform: str = "ios", country: str = "us", chart: str = "top_free", category: str = "6014", days: int = 1,
+               limit: int = 30, hours: int | None = None) -> dict:
+    """Rank changes between the newest chart run and the newest run at least `days` (or `hours`) older.
+
+    Young databases do not have that much history yet: then the oldest run at least an hour older is used and the
+    result says so (`partial`, `full_from`), instead of showing nothing."""
     now = db.q1("""SELECT app_ids, captured_at FROM chart_runs WHERE platform=%s AND country=%s AND chart=%s AND category=%s
                    ORDER BY captured_at DESC LIMIT 1""", (platform, country, chart, category))
     if not now:
         return {"climbers": [], "fallers": [], "new": [], "dropped": [], "note": "no chart data yet"}
+    window = timedelta(hours=hours) if hours else timedelta(days=days)
+    slack = timedelta(hours=4) if window >= timedelta(days=1) else timedelta(minutes=10)  # runs drift a little
+    label = f"{hours} hour" if hours else f"{days} day"
+    label += "" if (hours or days) == 1 else "s"
     then = db.q1("""SELECT app_ids, captured_at FROM chart_runs WHERE platform=%s AND country=%s AND chart=%s AND category=%s
-                    AND captured_at <= %s - (%s || ' hours')::interval ORDER BY captured_at DESC LIMIT 1""",
-                 (platform, country, chart, category, now["captured_at"], str(days * 24 - 4)))
+                    AND captured_at <= %s ORDER BY captured_at DESC LIMIT 1""",
+                 (platform, country, chart, category, now["captured_at"] - (window - slack)))
+    partial = None
     if not then:
-        return {"climbers": [], "fallers": [], "new": [], "dropped": [], "note": f"needs a chart run at least {days} day(s) old",
-                "captured_at": now["captured_at"]}
+        then = db.q1("""SELECT app_ids, captured_at FROM chart_runs WHERE platform=%s AND country=%s AND chart=%s AND category=%s
+                        AND captured_at <= %s ORDER BY captured_at LIMIT 1""",
+                     (platform, country, chart, category, now["captured_at"] - timedelta(minutes=50)))
+        if not then:
+            return {"climbers": [], "fallers": [], "new": [], "dropped": [], "captured_at": now["captured_at"],
+                    "note": "Only one capture of this chart so far: movers need two. US game charts are captured "
+                            "hourly, the other markets and genres once a day."}
+        partial = {"window": label, "full_from": then["captured_at"] + window - slack}
     r_now = {a: i + 1 for i, a in enumerate(now["app_ids"])}
     r_then = {a: i + 1 for i, a in enumerate(then["app_ids"])}
     ids = list(set(r_now) | set(r_then))
     apps = {r["id"]: r for r in db.q(f"SELECT {APP_COLS} FROM {APP_FROM} WHERE a.id = ANY(%s)", (ids,))}
     moves = [{"rank": r_now[a], "prev_rank": r_then[a], "delta": r_then[a] - r_now[a], **apps[a]} for a in r_now if a in r_then and a in apps]
     return {
-        "captured_at": now["captured_at"], "compared_to": then["captured_at"],
+        "captured_at": now["captured_at"], "compared_to": then["captured_at"], "partial": partial,
         "climbers": sorted([m for m in moves if m["delta"] > 0], key=lambda m: -m["delta"])[:limit],
         "fallers": sorted([m for m in moves if m["delta"] < 0], key=lambda m: m["delta"])[:limit],
         "new": [{"rank": r_now[a], **apps[a]} for a in now["app_ids"] if a not in r_then and a in apps][:limit],
@@ -397,6 +422,16 @@ def release_days(p: dict, days: int = 14) -> list[dict]:
                     GROUP BY 1, 2 ORDER BY 1 DESC""", a)
 
 
+def upcoming_days(p: dict) -> list[dict]:
+    w, a = _where({**p, "upcoming": "true"})
+    return db.q(f"""SELECT a.released_at AS day, a.platform, count(*) AS n FROM {APP_FROM} WHERE {' AND '.join(w)}
+                    GROUP BY 1, 2 ORDER BY 1 LIMIT 300""", a)
+
+
+def upcoming_count() -> int:
+    return db.val("SELECT count(*) FROM apps WHERE is_game AND released_at > current_date") or 0
+
+
 def events_feed(kinds: list[str], p: dict, limit: int = 100, offset: int = 0) -> dict:
     w, a = _where({**p, "type": p.get("type") or "games"})
     w = ["e.kind = ANY(%s)", *w]
@@ -419,7 +454,7 @@ def transfers(p: dict, limit: int = 100, offset: int = 0) -> dict:
 # ---------------------------------------------------------------------------------- catalog
 def tag_list() -> list[dict]:
     return db.q("""SELECT t.slug, t.name, t.kind, coalesce(c.n, 0) AS games, coalesce(c.recent, 0) AS launches_30d
-                   FROM tags t LEFT JOIN (SELECT tag, count(*) AS n, count(*) FILTER (WHERE a.released_at >= current_date - 30) AS recent
+                   FROM tags t LEFT JOIN (SELECT tag, count(*) AS n, count(*) FILTER (WHERE a.released_at >= current_date - 30 AND a.released_at <= current_date) AS recent
                                           FROM apps a, unnest(a.tags) tag WHERE a.is_game GROUP BY tag) c ON c.tag=t.slug
                    ORDER BY t.kind, games DESC""")
 
@@ -444,17 +479,19 @@ def pulse(days: int = 30) -> dict:
                              AND detected_at >= current_date - %s::int GROUP BY 1 ORDER BY 1""", (days,)),
         "tag_trend": db.q("""SELECT date_trunc('week', released_at)::date AS week, t AS tag, count(*) AS n
                              FROM apps a, unnest(a.tags) t WHERE a.is_game AND released_at >= current_date - %s::int
-                             AND t NOT IN ('puzzle', 'hybrid_casual', 'hyper_casual', 'midcore') AND t NOT LIKE 'theme_%%'
+                             AND released_at <= current_date AND t NOT IN ('puzzle', 'hybrid_casual', 'hyper_casual', 'midcore') AND t NOT LIKE 'theme_%%'
                              GROUP BY 1,2 ORDER BY 1""", (max(days, 56),)),
         "top_tags_recent": db.q("""SELECT t AS tag, count(*) AS n FROM apps a, unnest(a.tags) t WHERE a.is_game
-                                   AND released_at >= current_date - 14 AND t NOT IN ('puzzle', 'hybrid_casual', 'hyper_casual', 'midcore')
+                                   AND released_at >= current_date - 14 AND released_at <= current_date AND t NOT IN ('puzzle', 'hybrid_casual', 'hyper_casual', 'midcore')
                                    AND t NOT LIKE 'theme_%%' GROUP BY 1 ORDER BY 2 DESC LIMIT 20"""),
         "collection_started": db.val("SELECT min(first_seen_at)::date FROM apps"),
+        "current_week": db.val("SELECT date_trunc('week', current_date)::date"),  # tag_trend's last week is partial
         "publisher_launches": db.q("""SELECT p.name, p.slug, count(*) AS n FROM apps a JOIN developers d ON d.id=a.developer_id
                                       JOIN publishers p ON p.id=d.publisher_id WHERE a.is_game AND a.released_at >= current_date - %s::int
-                                      GROUP BY 1,2 ORDER BY 3 DESC LIMIT 20""", (days,)),
+                                      AND a.released_at <= current_date GROUP BY 1,2 ORDER BY 3 DESC LIMIT 20""", (days,)),
         "dev_countries": db.q("""SELECT d.country, count(*) AS n FROM apps a JOIN developers d ON d.id=a.developer_id
-                                 WHERE a.is_game AND a.released_at >= current_date - %s::int AND d.country IS NOT NULL
+                                 WHERE a.is_game AND a.released_at >= current_date - %s::int AND a.released_at <= current_date
+                                 AND d.country IS NOT NULL
                                  GROUP BY 1 ORDER BY 2 DESC LIMIT 20""", (days,)),
         "chart_churn": db.q("""WITH r AS (SELECT captured_at::date AS day, app_ids, row_number() OVER (PARTITION BY captured_at::date ORDER BY captured_at DESC) AS rn
                                           FROM chart_runs WHERE platform='ios' AND country='us' AND chart='top_free' AND category='6014'
@@ -482,17 +519,20 @@ def ads(p: dict, limit: int = 60, offset: int = 0) -> dict:
     where = " AND ".join(w)
     total = db.val(f"SELECT count(*) FROM ad_creatives c WHERE {where}", a)
     items = db.q(f"""SELECT c.id, c.source, c.network, c.advertiser, c.format, c.countries, c.platforms, c.first_seen, c.last_seen,
-                            c.media_url, c.thumb_url, c.landing_url, c.title, c.body, c.app_id, ap.title AS app_title,
+                            c.media_url, c.thumb_url, c.landing_url, c.view_url, c.title, c.body, c.app_id, ap.title AS app_title,
                             ap.platform AS app_platform, ap.store_id AS app_store_id, ap.icon_url AS app_icon
                      FROM ad_creatives c LEFT JOIN apps ap ON ap.id=c.app_id WHERE {where}
                      ORDER BY c.last_seen DESC NULLS LAST, c.id DESC LIMIT %s OFFSET %s""", [*a, min(int(limit), 200), int(offset)])
     coverage = db.q("SELECT source, network, count(*) AS n, max(last_seen) AS newest FROM ad_creatives GROUP BY 1,2 ORDER BY 3 DESC")
-    return {"total": total, "items": items, "coverage": coverage}
+    from .sources.ads import with_media_status
+    return {"total": total, "items": [with_media_status(x) for x in items], "coverage": coverage}
 
 
 def get_ad(ad_id: int) -> dict | None:
-    return db.q1("""SELECT c.*, ap.title AS app_title, ap.platform AS app_platform, ap.store_id AS app_store_id
-                    FROM ad_creatives c LEFT JOIN apps ap ON ap.id=c.app_id WHERE c.id=%s""", (ad_id,))
+    from .sources.ads import with_media_status
+    ad = db.q1("""SELECT c.*, ap.title AS app_title, ap.platform AS app_platform, ap.store_id AS app_store_id
+                  FROM ad_creatives c LEFT JOIN apps ap ON ap.id=c.app_id WHERE c.id=%s""", (ad_id,))
+    return with_media_status(ad) if ad else None
 
 
 def xray_reports(p: dict, limit: int = 50, offset: int = 0) -> dict:
@@ -545,7 +585,8 @@ def overview() -> dict:
         count(*) FILTER (WHERE platform='ios') AS ios, count(*) FILTER (WHERE platform='android') AS android,
         count(*) FILTER (WHERE platform='steam') AS steam, count(*) FILTER (WHERE is_game) AS games,
         count(*) FILTER (WHERE is_game AND released_at = current_date) AS new_today,
-        count(*) FILTER (WHERE is_game AND released_at >= current_date - 7) AS new_7d,
+        count(*) FILTER (WHERE is_game AND released_at >= current_date - 7 AND released_at <= current_date) AS new_7d,
+        count(*) FILTER (WHERE is_game AND released_at > current_date) AS upcoming,
         count(*) FILTER (WHERE is_game AND released_at = current_date - 1) AS new_yesterday,
         count(*) FILTER (WHERE detail_fetched_at IS NOT NULL) AS enriched,
         count(*) FILTER (WHERE status='removed') AS removed
@@ -592,7 +633,8 @@ def admin_health() -> dict:
 
 def steam_overview() -> dict:
     lists = {}
-    for chart in ("steam_new_releases", "steam_top_sellers", "steam_coming_soon", "steam_specials", "steam_most_played", "steam_top_2weeks_players"):
+    for chart in ("steam_weekly_top_sellers", "steam_new_releases", "steam_top_sellers", "steam_coming_soon", "steam_specials",
+                  "steam_most_played", "steam_top_2weeks_players"):
         lists[chart] = top_chart("steam", config.STEAM_COUNTRY, chart, "games", limit=100)
     lists["by_owners"] = db.q(f"""SELECT {APP_COLS}, (s.metrics->>'owners_high')::bigint AS owners_high, (s.metrics->>'ccu')::bigint AS ccu
                                   FROM {APP_FROM} JOIN LATERAL (SELECT metrics FROM app_snapshots WHERE app_id=a.id ORDER BY day DESC LIMIT 1) s ON true

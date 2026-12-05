@@ -77,7 +77,7 @@ export function Shell({ user, children }: { user: any; children: ReactNode }) {
         <div className="sticky top-0 h-screen overflow-y-auto scrollbar-thin py-3">
           <Link to="/" className="flex items-center gap-2 px-4 pb-3 font-semibold text-[15px]">
             <span className="h-6 w-6 rounded-full bg-accent grid place-items-center"><span className="h-2.5 w-2.5 rounded-full bg-white" /></span>
-            Aqua Scout
+            Hitvane
           </Link>
           {NAV.map(([group, items]) => (
             <div key={group} className="mb-2">

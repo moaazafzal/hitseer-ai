@@ -1,0 +1,44 @@
+{
+ "response": {
+  "start_date": 1795478400,
+  "ranks": [
+   {
+    "rank": 1,
+    "appid": 2272360,
+    "item": {
+     "appid": 2272360,
+     "type": 0,
+     "name": "Warhammer 40,000: Dawn of War IV"
+    }
+   },
+   {
+    "rank": 2,
+    "appid": 1675200,
+    "item": {
+     "appid": 1675200,
+     "type": 10,
+     "name": "Steam Deck"
+    }
+   },
+   {
+    "rank": 3,
+    "appid": 1091500,
+    "item": {
+     "appid": 1091500,
+     "type": 0,
+     "name": "Cyberpunk 2077"
+    }
+   },
+   {
+    "rank": 12,
+    "appid": 2138330,
+    "item": {
+     "appid": 2138330,
+     "type": 4,
+     "name": "Cyberpunk 2077: Phantom Liberty"
+    }
+   }
+  ],
+  "next_page_start": 100
+ }
+}

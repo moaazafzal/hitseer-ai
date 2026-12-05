@@ -175,7 +175,7 @@ export function Compare() {
                   ["Price", a.is_free ? "Free" : `${a.price} ${a.currency || ""}`], ["IAP", a.has_iap ? a.iap_range || "yes" : a.has_iap === false ? "no" : "–"],
                   ["Ads", a.has_ads ? "yes" : a.has_ads === false ? "no" : "–"], ["Best rank", a.best_rank ? `#${a.best_rank}` : "–"],
                   ["Tags", <div className="flex flex-wrap gap-1">{(a.tags || []).map((t: string) => <Tag key={t} t={t} />)}</div>],
-                  ["Engine", a.xray?.engine ? `${a.xray.engine} ${a.xray.engine_version || ""}` : "no X-Ray"],
+                  ["Engine", a.xray?.engine ? `${a.xray.engine} ${a.xray.engine_version || ""}${a.xray.from_counterpart ? " (Android build)" : ""}` : "no X-Ray"],
                 ]} />
               </Card>
             ))}

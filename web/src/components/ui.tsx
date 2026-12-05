@@ -43,7 +43,7 @@ export function Card({ title, actions, children, className = "", pad = true }: {
 }
 
 export function Page({ title, subtitle, actions, children }: { title: ReactNode; subtitle?: ReactNode; actions?: ReactNode; children: ReactNode }) {
-  useEffect(() => { if (typeof title === "string") document.title = `${title} · Aqua Scout`; }, [title]);
+  useEffect(() => { if (typeof title === "string") document.title = `${title} · Hitvane`; }, [title]);
   return (
     <div className="p-5 max-w-[1500px] mx-auto space-y-4">
       <div className="flex flex-wrap items-end justify-between gap-3">
@@ -265,7 +265,13 @@ export const COLS: Record<string, Col> = {
   delta: { key: "delta", label: "Δ", className: "w-14 tabular", render: (r) => (r.is_new ? <Badge tone="accent">new</Badge> : <Delta v={r.delta} />) },
   genre: { key: "genre", label: "Genre", render: (r) => <span className="text-ink-2">{r.genre}</span> },
   tags: { key: "tags", label: "Tags", render: (r) => <div className="flex flex-wrap gap-1 max-w-[260px]">{(r.tags || []).filter((t: string) => t !== "puzzle").slice(0, 4).map((t: string) => <Tag key={t} t={t} />)}</div> },
-  released: { key: "released_at", label: "Released", className: "tabular whitespace-nowrap", render: (r) => fmtDate(r.released_at) },
+  released: {
+    key: "released_at", label: "Released", className: "tabular whitespace-nowrap",
+    // Pre-orders carry their announced release date: mark it instead of passing it off as a release.
+    render: (r) => (r.released_at && String(r.released_at).slice(0, 10) > new Date().toISOString().slice(0, 10)
+      ? <span title="Announced release date (pre-order / coming soon)">{fmtDate(r.released_at)} <span className="text-[11px] text-ink-2">upcoming</span></span>
+      : fmtDate(r.released_at)),
+  },
   updated: { key: "store_updated_at", label: "Updated", className: "tabular whitespace-nowrap", render: (r) => fmtDate(r.store_updated_at) },
   rating: { key: "rating", label: "Rating", className: "tabular", render: (r) => (r.rating ? `${Number(r.rating).toFixed(1)} ★` : "–") },
   ratings: { key: "rating_count", label: "Ratings", className: "tabular", render: (r) => fmtCompact(r.rating_count) },

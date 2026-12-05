@@ -19,7 +19,7 @@ export function Login({ onLogin }: { onLogin: (u: any) => void }) {
       <form onSubmit={submit} className="w-full max-w-sm bg-surface border border-line rounded-2xl p-6 space-y-4">
         <div className="flex items-center gap-2 font-semibold text-[18px]">
           <span className="h-7 w-7 rounded-full bg-accent grid place-items-center"><span className="h-3 w-3 rounded-full bg-white" /></span>
-          Aqua Scout
+          Hitvane
         </div>
         <p className="text-ink-2 text-[13px]">Private game-market intelligence. The first admin password is in <code>data/admin-password.txt</code>.</p>
         <label className="block space-y-1"><span className="text-[12px] text-ink-2">Username</span><Input autoComplete="username" value={username} onChange={(e) => setUsername(e.target.value)} className="w-full" /></label>

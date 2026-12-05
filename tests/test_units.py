@@ -182,3 +182,34 @@ def test_user_agent_is_generic():
 
     assert "@" not in config.USER_AGENT  # no personal contact details sent to stores
     assert http.client().headers["User-Agent"] == config.USER_AGENT
+
+
+# ------------------------------------------------------------------------------------------ ads
+def test_media_expiry_read_from_signed_links():
+    from datetime import datetime, timezone
+
+    from scout.sources import ads
+    fb = "https://video.xx.fbcdn.net/v/t42/abc.mp4?_nc_cat=1&oe=68B2C5F1&_nc_sid=2"
+    assert ads.media_expiry(fb) == datetime.fromtimestamp(0x68B2C5F1, timezone.utc)
+    assert ads.media_expiry("https://p16-sign.tiktokcdn.com/x.jpeg?x-expires=1787580257&x-signature=a").year == 2026
+    assert ads.media_expiry("https://library.tiktok.com/api/v1/cdn/1787580257/video/aHR0cA==/1?a=1").year == 2026
+    assert ads.media_expiry("https://rr2---sn.googlevideo.com/videoplayback?expire=1787361155&ei=x").year == 2026
+    assert ads.media_expiry("https://tpc.googlesyndication.com/simgad/2902790435449131149") is None
+    ad = ads.with_media_status({"media_url": fb, "thumb_url": None})
+    assert ad["media_expired"] is True and ad["media_expires_at"].startswith("2025-")
+    assert ads.with_media_status({"media_url": None, "thumb_url": None})["media_expired"] is False
+
+
+def test_meta_creative_never_keeps_the_access_token():
+    from scout.sources import ads
+    cr = ads.meta_to_creative({"id": "123", "page_name": "Studio",
+                               "ad_snapshot_url": "https://www.facebook.com/ads/archive/render_ad/?id=123&access_token=SECRET"})
+    assert "SECRET" not in repr(cr)
+    assert cr["view_url"] == "https://www.facebook.com/ads/library/?id=123" and cr["landing_url"] is None
+
+
+def test_adscope_creative_keeps_library_page_separate_from_landing():
+    from scout.sources import ads
+    cr = ads.adscope_to_creative({"ad_id": "a1", "platform": "tiktok", "landing_url": None,
+                                  "source_url": "https://library.tiktok.com/ads?region=all&ad_id=1"})
+    assert cr["view_url"].startswith("https://library.tiktok.com/") and cr["landing_url"] is None

@@ -6,7 +6,7 @@
                                          |   (* with a token)
                                          v
   +---------------------------- worker (python -m scout worker) ----------------------------+
-  |  APScheduler, 27 jobs, advisory lock per job, job_runs history, catch-up on start         |
+  |  APScheduler, 28 jobs, advisory lock per job, job_runs history, catch-up on start         |
   |  sources/*  ->  ingest.py (records -> apps / developers / snapshots / versions / events)  |
   |  analysis/* (tags, publishers, radar, opportunities, alerts)  xray.py  ai/* (digest, tags)|
   +--------------------------------------------+---------------------------------------------+
@@ -58,7 +58,7 @@ LaunchAgents (`scripts/install-launchd.sh`) keep the worker and server running a
 - The AI and the MCP `run_sql` tool use the `aquascout_reader` role: SELECT on market tables only (not `users`,
   `api_keys`, `alert_rules`, `ai_runs`, `lists`, `saved_searches`), read-only transactions, 20 s statement timeout,
   one statement per call.
-- Headless Claude gets only the Aqua Scout MCP tools (and `Read` on a temporary folder for art-style analysis), runs
+- Headless Claude gets only the Hitvane MCP tools (and `Read` on a temporary folder for art-style analysis), runs
   outside the repo, and has API-key variables removed from its environment.
 - Third-party text is marked as untrusted in every AI prompt; Markdown from AI output is sanitised (DOMPurify) before
   it is shown.

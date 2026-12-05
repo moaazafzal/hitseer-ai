@@ -165,6 +165,8 @@ def _upsert_app(c: psycopg.Connection, rec: dict, reason: str | None) -> tuple[i
             events.append("new_release")
         if full and rec.get("version"):
             _version(c, app_id, rec)
+            if _store_reported_update(c, app_id, rec):
+                events.append("version_update")
     else:
         app_id = existing["id"]
         if full:
@@ -232,6 +234,8 @@ def _detect_changes(c: psycopg.Connection, old: dict, rec: dict, dev_id: int | N
         out.append("version_update")
     elif rec.get("version") and not old.get("version"):
         _version(c, app_id, rec)
+        if _store_reported_update(c, app_id, rec):
+            out.append("version_update")
     # App Store titles, prices and currencies are per storefront: compare them only within the same market.
     same_market = old["platform"] != "ios" or (
         bool((old.get("extra") or {}).get("market")) and (old.get("extra") or {}).get("market") == rec.get("market"))
@@ -265,6 +269,23 @@ def _detect_changes(c: psycopg.Connection, old: dict, rec: dict, dev_id: int | N
                 emit(c, app_id, "installs_milestone", _now(), {"installs": old_i}, {"installs": new_i, "label": rec.get("installs_label")}, src)
                 out.append("installs_milestone")
     return out
+
+
+STORE_UPDATE_DAYS = 30
+
+
+def _store_reported_update(c: psycopg.Connection, app_id: int, rec: dict) -> bool:
+    """First full record of an app: when the store says its current version came out after the first release and
+    within STORE_UPDATE_DAYS, that is a real update (store date + version). The previous version is unknown, so the
+    event carries first_seen=True and no old version."""
+    upd, rel = _as_dt(rec.get("store_updated_at")), _as_dt(rec.get("released_at"))
+    if not (upd and rec.get("version")) or upd < _now() - timedelta(days=STORE_UPDATE_DAYS):
+        return False
+    if rel is None or upd - rel < timedelta(days=1):
+        return False
+    emit(c, app_id, "version_update", upd, None,
+         {"version": rec["version"], "notes": (rec.get("release_notes") or "")[:4000], "first_seen": True}, rec.get("source"))
+    return True
 
 
 def _version(c: psycopg.Connection, app_id: int, rec: dict) -> None:

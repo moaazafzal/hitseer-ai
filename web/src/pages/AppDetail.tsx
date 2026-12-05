@@ -69,7 +69,7 @@ function Timeline({ id }: { id: number }) {
                 <div className="text-[12px] text-ink-2">{fmtDateTime(e.occurred_at)}</div>
                 <div className="font-medium">{EVENT_LABEL[e.kind] || e.kind}</div>
                 <div className="text-[13px] text-ink-2">
-                  {e.kind === "version_update" && <>{e.old?.version ? `${e.old.version} → ` : ""}{e.new?.version}</>}
+                  {e.kind === "version_update" && <>{e.old?.version ? `${e.old.version} → ` : ""}{e.new?.version}{e.new?.first_seen ? " (store-reported)" : ""}</>}
                   {e.kind === "title_change" && <>{e.old?.title} → {e.new?.title}</>}
                   {e.kind === "developer_change" && <>{e.old?.name} → {e.new?.name}</>}
                   {e.kind === "price_change" && <>{e.old?.price} → {e.new?.price}</>}
@@ -258,7 +258,7 @@ export function AppDetail() {
       {tab === "xray" && (
         <Card title="X-Ray">
           {a.xray ? (
-            <div className="space-y-2 text-[13px]"><div>Latest report: <Link className="link" to={`/xray/${a.xray.id}`}>#{a.xray.id}</Link> · {a.xray.engine} {a.xray.engine_version} · {a.xray.sdk_count} SDKs · v{a.xray.version_name} · {fmtDate(a.xray.created_at)}</div></div>
+            <div className="space-y-2 text-[13px]"><div>{a.xray.from_counterpart ? "Latest report of the Android build of this game" : "Latest report"}: <Link className="link" to={`/xray/${a.xray.id}`}>#{a.xray.id}</Link> · {a.xray.engine} {a.xray.engine_version} · {a.xray.sdk_count} SDKs · v{a.xray.version_name} · {fmtDate(a.xray.created_at)}</div></div>
           ) : a.platform === "android" ? (
             <Empty title="No X-Ray yet" note="Upload the APK/XAPK or pull it from your phone on the X-Ray page."><Link className="link" to={`/xray?package=${encodeURIComponent(a.store_id)}`}>Start an X-Ray →</Link></Empty>
           ) : <Empty title="X-Ray works on Android builds" note="App Store builds are FairPlay-encrypted. X-Ray the Android version instead, if there is one." />}

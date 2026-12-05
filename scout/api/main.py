@@ -39,7 +39,7 @@ async def _lifespan(_app: FastAPI):
     yield
 
 
-app = FastAPI(title="Aqua Scout API", version="1.0.0", docs_url="/api/docs", redoc_url=None, openapi_url="/api/openapi.json",
+app = FastAPI(title="Hitvane API", version="1.0.0", docs_url="/api/docs", redoc_url=None, openapi_url="/api/openapi.json",
               lifespan=_lifespan)
 app.add_middleware(SessionMiddleware, secret_key=config.secret_key(), session_cookie="scout_session",
                    max_age=14 * 24 * 3600, same_site="lax", https_only=False)
@@ -191,7 +191,9 @@ def params(request: Request) -> dict:
 @app.get("/api/overview")
 def overview(user: dict = Depends(viewer)):
     radar = db.q1("SELECT day, stats - 'all' AS stats, picks, summary, generated_at FROM radar_days ORDER BY day DESC LIMIT 1")
-    return ok({"counts": queries.overview(), "radar": radar,
+    # A day's AI digest is written once the day is over (evening radar), so today's radar has none yet: show the newest.
+    digest = db.q1("SELECT day, summary FROM radar_days WHERE summary IS NOT NULL ORDER BY day DESC LIMIT 1")
+    return ok({"counts": queries.overview(), "radar": radar, "digest": digest,
                "chart": queries.top_chart("ios", "us", "top_free", "6014", limit=10),
                "grossing": queries.top_chart("ios", "us", "top_grossing", "6014", limit=10),
                "installs": queries.install_movers(7, 10),
@@ -419,8 +421,8 @@ def chart(platform: str = "ios", country: str = "us", chart: str = "top_free", c
 
 @app.get("/api/charts/movers")
 def movers(platform: str = "ios", country: str = "us", chart: str = "top_free", category: str = "6014", days: int = 1,
-           user: dict = Depends(viewer)):
-    return ok(queries.top_movers(platform, country, chart, category, days, 40))
+           hours: int | None = None, user: dict = Depends(viewer)):
+    return ok(queries.top_movers(platform, country, chart, category, days, 40, hours=hours))
 
 
 @app.get("/api/charts/installs")
@@ -432,12 +434,17 @@ def install_movers(days: int = 7, limit: int = 100, format: str = "", user: dict
 
 
 @app.get("/api/feeds/new")
-def feed_new(request: Request, days: int = 7, limit: int = 60, offset: int = 0, format: str = "", user: dict = Depends(viewer)):
-    p = {**params(request), "released_within_days": days, "sort": request.query_params.get("sort") or "released"}
+def feed_new(request: Request, days: str = "7", limit: int = 60, offset: int = 0, format: str = "", user: dict = Depends(viewer)):
+    """New releases of the last `days` days, or `days=upcoming`: announced pre-orders with a future release date."""
+    upcoming = days == "upcoming"
+    n = 0 if upcoming else max(1, int(days) if days.isdigit() else 7)
+    p = {**params(request), "sort": request.query_params.get("sort") or ("release_soon" if upcoming else "released")}
+    p.update({"upcoming": "true"} if upcoming else {"released_within_days": n})
     p.pop("days", None)
     if format in ("csv", "xlsx"):
-        return export(queries.search_apps(p, 5000, 0)["items"], format, "new-releases")
-    return ok({**queries.search_apps(p, limit, offset), "by_day": queries.release_days(p, days)})
+        return export(queries.search_apps(p, 5000, 0)["items"], format, "upcoming" if upcoming else "new-releases")
+    by_day = queries.upcoming_days(p) if upcoming else queries.release_days(p, n)
+    return ok({**queries.search_apps(p, limit, offset), "by_day": by_day, "upcoming_total": queries.upcoming_count()})
 
 
 @app.get("/api/feeds/events")
@@ -456,7 +463,7 @@ def feed_events(request: Request, kinds: str = "version_update", limit: int = 10
 @app.get("/api/radar")
 def radar(day: date | None = None, user: dict = Depends(viewer)):
     row = db.q1("SELECT * FROM radar_days WHERE day=%s", (day,)) if day else db.q1("SELECT * FROM radar_days ORDER BY day DESC LIMIT 1")
-    days = db.q("SELECT day, (stats->>'total')::int AS total FROM radar_days ORDER BY day DESC LIMIT 60")
+    days = db.q("SELECT day, (stats->>'total')::int AS total, summary IS NOT NULL AS has_digest FROM radar_days ORDER BY day DESC LIMIT 60")
     return ok({"radar": row, "days": days})
 
 

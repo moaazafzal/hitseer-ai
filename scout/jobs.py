@@ -480,6 +480,10 @@ def steam_daily(detail_budget: int = 160) -> dict:
         lists["steam_most_played"] = [r["appid"] for r in steam.most_played()]
     except HttpError as e:
         _errors(stats, str(e))
+    try:
+        lists["steam_weekly_top_sellers"] = [r["appid"] for r in steam.weekly_top_sellers(config.STEAM_COUNTRY)]
+    except (HttpError, ValueError) as e:
+        _errors(stats, f"weekly top sellers: {e}")
     spy: dict[str, dict] = {}
     try:
         for row in steam.steamspy_top("top100in2weeks"):
@@ -512,8 +516,10 @@ def steam_daily(detail_budget: int = 160) -> dict:
         ingest.upsert_app(rec, "steam")
         stats["details"] += 1
     for chart, ids in lists.items():
+        # Games only: the store lists also carry hardware (Steam Deck, Steam Machine) and software. Unknown type stays.
         app_ids = [r["id"] for r in db.q(
-            "SELECT id, store_id FROM apps WHERE platform='steam' AND store_id = ANY(%s) ORDER BY array_position(%s::text[], store_id)",
+            """SELECT id, store_id FROM apps WHERE platform='steam' AND store_id = ANY(%s) AND is_game IS NOT FALSE
+               ORDER BY array_position(%s::text[], store_id)""",
             (ids, ids))]
         if app_ids:
             ingest.record_chart("steam", config.STEAM_COUNTRY, chart, "games", app_ids, "steam_store")
@@ -595,13 +601,14 @@ def ads_import() -> dict:
 def _save_creative(cr: dict) -> int:
     return db.x(
         """INSERT INTO ad_creatives(source, source_ad_id, network, advertiser, advertiser_id, format, countries, platforms,
-                                    first_seen, last_seen, media_url, thumb_url, landing_url, title, body, raw)
+                                    first_seen, last_seen, media_url, thumb_url, landing_url, view_url, title, body, raw)
            VALUES (%(source)s, %(source_ad_id)s, %(network)s, %(advertiser)s, %(advertiser_id)s, %(format)s, %(countries)s,
-                   %(platforms)s, %(first_seen)s, %(last_seen)s, %(media_url)s, %(thumb_url)s, %(landing_url)s, %(title)s,
-                   %(body)s, %(raw)s)
+                   %(platforms)s, %(first_seen)s, %(last_seen)s, %(media_url)s, %(thumb_url)s, %(landing_url)s, %(view_url)s,
+                   %(title)s, %(body)s, %(raw)s)
            ON CONFLICT (source, source_ad_id) DO UPDATE SET last_seen=EXCLUDED.last_seen, media_url=coalesce(EXCLUDED.media_url, ad_creatives.media_url),
-             thumb_url=coalesce(EXCLUDED.thumb_url, ad_creatives.thumb_url), fetched_at=now()""",
-        {**cr, "raw": db.j(cr.get("raw") or {})},
+             thumb_url=coalesce(EXCLUDED.thumb_url, ad_creatives.thumb_url), view_url=coalesce(EXCLUDED.view_url, ad_creatives.view_url),
+             landing_url=EXCLUDED.landing_url, fetched_at=now()""",
+        {"view_url": None, **cr, "raw": db.j(cr.get("raw") or {})},
     )
 
 
@@ -656,6 +663,31 @@ def xray_queue() -> dict:
             break
         done.append(xray.run(rid))
     return {"ran": len(done), "results": done}
+
+
+@job("xray_auto", {"trigger": "interval", "hours": 6},
+     "Queues X-Rays (APKPure download, detect mode) for the biggest Android games without a recent report.",
+     group="analyze", stale_after_h=7)
+def xray_auto(limit: int | None = None) -> dict:
+    from . import xray
+    limit = config.XRAY_AUTO_PER_RUN if limit is None else limit
+    if limit <= 0:
+        return {"skipped": True, "reason": "SCOUT_XRAY_AUTO_PER_RUN is 0"}
+    if not xray.extractor_ready() or not shutil.which("apkeep"):
+        return {"skipped": True, "reason": "Aqua extractor or apkeep missing (python -m scout doctor)"}
+    free = shutil.disk_usage(config.XRAY_DIR).free / 1e9
+    if free < config.DISK_MIN_FREE_GB + 4:
+        return {"skipped": True, "reason": f"disk guard: {free:.1f} GB free"}
+    # one report per game: skip games queued / running, done in the last 60 days, or failed in the last 14 days
+    rows = db.q("""SELECT a.store_id FROM apps a WHERE a.platform='android' AND a.is_game AND a.status='active'
+                     AND NOT EXISTS (SELECT 1 FROM xray_reports r WHERE (r.app_id = a.id OR r.package = a.store_id)
+                         AND (r.status IN ('queued', 'running')
+                              OR (r.status = 'done' AND r.finished_at > now() - interval '60 days')
+                              OR (r.status = 'failed' AND r.finished_at > now() - interval '14 days')))
+                   ORDER BY a.priority, a.installs_exact DESC NULLS LAST LIMIT %s""", (limit,))
+    for r in rows:
+        xray.queue(r["store_id"], "apkpure")
+    return {"queued": len(rows)}
 
 
 @job("exodus_trackers", {"trigger": "cron", "hour": 12, "minute": 30},

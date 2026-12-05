@@ -32,6 +32,8 @@ export function Pulse() {
     const top = Array.from(totals.entries()).sort((a, b) => b[1] - a[1]).slice(0, 6).map(([t]) => t);
     const trend = pivot(d.tag_trend.filter((r: any) => top.includes(r.tag)), "week", "tag", "n", top);
     trend.series = trend.series.map((s) => ({ ...s, name: tagLabel(s.name) }));
+    const thisWeek = d.current_week ? String(d.current_week).slice(0, 10) : "";
+    trend.x = trend.x.map((w) => (w === thisWeek ? `${w} (so far)` : w));
     const churn = { x: d.chart_churn.map((r: any) => String(r.day).slice(0, 10)), series: [{ name: "New entries in US Top Free", data: d.chart_churn.map((r: any) => Number(r.new_entries)) }] };
     return { rel, upd, trend, churn };
   }, [d]);
@@ -45,7 +47,10 @@ export function Pulse() {
             <Card title="Game launches per day">{charts.rel.x.length ? <Chart kind="bar" stack x={charts.rel.x} series={charts.rel.series} /> : <Empty title="No data yet" />}</Card>
             <Card title="Game updates per day">{charts.upd.x.length ? <Chart kind="bar" stack x={charts.upd.x} series={charts.upd.series} /> : <Empty title="No updates recorded yet" note="Update detection starts once games have been refreshed twice." />}</Card>
           </div>
-          <Card title="Weekly launches by mechanic (top 6)">{charts.trend.x.length ? <Chart x={charts.trend.x} series={charts.trend.series} height={300} /> : <Empty title="No tagged launches yet" />}</Card>
+          <Card title="Weekly launches by mechanic (top 6)">
+            {charts.trend.x.length ? <Chart x={charts.trend.x} series={charts.trend.series} height={300} /> : <Empty title="No tagged launches yet" />}
+            <div className="text-[12px] text-ink-2 mt-1">Weeks start on Monday and are labelled by that day; the current week is still filling up, so its point is low until Sunday.</div>
+          </Card>
           <div className="grid lg:grid-cols-3 gap-4">
             <Card title="Top mechanics, last 14 days"><Bars rows={d.top_tags_recent.map((r: any) => ({ ...r, name: tagLabel(r.tag) }))} label="name" value="n" to={(r) => `/search?tags=${r.tag}&released_within_days=14`} /></Card>
             <Card title="Publisher launches">{d.publisher_launches.length ? <Bars rows={d.publisher_launches} label="name" value="n" to={(r) => `/publishers/${r.slug}`} /> : <Empty title="No publisher launches in this window" />}</Card>
@@ -113,7 +118,7 @@ export function Tags() {
   if (q.error) return <Page title="Tags & Genres"><ErrorBox error={q.error} /></Page>;
   const tags = (q.data.tags as any[]).filter((t) => (tab === "all" || t.kind === tab) && (!filter || t.name.toLowerCase().includes(filter.toLowerCase()) || t.slug.includes(filter.toLowerCase())));
   return (
-    <Page title="Tags & Genres" subtitle="Aqua Scout's gameplay tags (rules + AI + your edits), store genres and Google Play store tags, with game counts.">
+    <Page title="Tags & Genres" subtitle="Hitvane's gameplay tags (rules + AI + your edits), store genres and Google Play store tags, with game counts.">
       <Tabs tabs={[["mechanic", "Mechanics"], ["theme", "Themes"], ["business", "Business"], ["genres", "Store genres"], ["store", "Play store tags"]]} value={tab} onChange={setTab} />
       {["mechanic", "theme", "business"].includes(tab) && (
         <Card actions={<Input placeholder="Filter tags" value={filter} onChange={(e) => setFilter(e.target.value)} />}>
@@ -139,15 +144,21 @@ export function Tags() {
 }
 
 // ------------------------------------------------------------------------ Steam
-const STEAM_TABS: [string, string][] = [["steam_top_sellers", "Top sellers"], ["steam_new_releases", "New releases"], ["steam_most_played", "Most played"], ["steam_top_2weeks_players", "Top players (2 weeks)"], ["steam_coming_soon", "Coming soon"], ["steam_specials", "Specials"], ["by_owners", "Biggest by players"]];
+const STEAM_TABS: [string, string][] = [["steam_weekly_top_sellers", "Top sellers (week)"], ["steam_top_sellers", "Top sellers (now)"], ["steam_new_releases", "New releases"], ["steam_most_played", "Most played"], ["steam_top_2weeks_players", "Top players (2 weeks)"], ["steam_coming_soon", "Coming soon"], ["steam_specials", "Specials"], ["by_owners", "Biggest by players"]];
+
+const STEAM_NOTES: Record<string, string> = {
+  steam_weekly_top_sellers: "Steam's weekly top sellers by revenue (its Charts page), games only: hardware such as the Steam Deck and DLC are left out, so ranks count games.",
+  steam_top_sellers: "The ten current top sellers on the Steam front page, games only.",
+};
 
 export function Steam() {
-  const [tab, setTab] = useState("steam_top_sellers");
+  const [tab, setTab] = useState("steam_weekly_top_sellers");
   const q = useApi<any>("/api/steam");
   const list = q.data?.[tab];
   return (
     <Page title="Steam" subtitle="Steam store lists and player counts (SteamSpy owner ranges are estimates, labelled as such).">
       <Tabs tabs={STEAM_TABS} value={tab} onChange={setTab} />
+      {STEAM_NOTES[tab] && <div className="text-[12px] text-ink-2">{STEAM_NOTES[tab]}</div>}
       <Card>
         {q.isLoading ? <Spinner /> : q.error ? <ErrorBox error={q.error} /> : tab === "by_owners" ? (
           <table className="w-full text-[13px]">

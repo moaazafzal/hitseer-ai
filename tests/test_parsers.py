@@ -197,6 +197,20 @@ def test_steam_app_details(monkeypatch):
     assert steam.app_details("4000002") is None  # success: false
 
 
+def test_steam_weekly_top_sellers_keeps_games_only(monkeypatch):
+    seen = {}
+
+    def fake(url, source, **kw):
+        seen.update(kw.get("params") or {})
+        return FakeResponse(load_json("steam_weekly_top_sellers.json"))
+
+    monkeypatch.setattr(steam, "fetch", fake)
+    rows = steam.weekly_top_sellers("us")
+    # Real response, trimmed: rank 2 is the Steam Deck (hardware), rank 12 a DLC.
+    assert [(r["appid"], r["rank"], r["store_rank"]) for r in rows] == [("2272360", 1, 1), ("1091500", 2, 3)]
+    assert '"country_code":"US"' in seen["input_json"]
+
+
 @pytest.mark.parametrize("text,expected", [
     ("1,000,000 .. 2,000,000", (1_000_000, 2_000_000)),
     ("0 .. 20,000", (0, 20_000)),

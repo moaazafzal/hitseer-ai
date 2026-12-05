@@ -123,3 +123,18 @@ def test_apple_pages_rereads_pages_from_an_older_parser(clean, monkeypatch):
     assert db.val("SELECT (extra->>'page_v')::int FROM apps WHERE id=%s", (app_id,)) == jobs.apple.PAGE_PARSER_VERSION
     jobs.apple_pages()
     assert len(calls) == 1
+
+
+def test_xray_auto_queues_big_android_games_once(clean, monkeypatch):
+    from scout import jobs, xray
+    a1, _ = ingest.upsert_app(android_record())
+    ingest.upsert_app(android_record(store_id="com.example.small", title="Small Game", installs_exact=5000))
+    monkeypatch.setattr(xray, "extractor_ready", lambda: True)
+    monkeypatch.setattr(jobs.shutil, "which", lambda name: "/opt/homebrew/bin/apkeep")
+    assert jobs.xray_auto(limit=1) == {"queued": 1}
+    first = db.q1("SELECT package, input_source, mode FROM xray_reports")
+    assert first["input_source"] == "apkpure" and first["mode"] == "xray"
+    assert jobs.xray_auto(limit=5) == {"queued": 1}          # the other game; the first is already queued
+    assert db.val("SELECT count(DISTINCT package) FROM xray_reports") == 2
+    assert jobs.xray_auto(limit=5) == {"queued": 0}
+    assert jobs.xray_auto(limit=0)["skipped"] is True

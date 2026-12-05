@@ -96,21 +96,31 @@ def j(value: Any) -> Jsonb:
     return Jsonb(value)
 
 
+MIGRATION_LOCK = 718_204_551  # pg advisory lock key: worker and server start together and must not both migrate
+
+
 def migrate() -> list[str]:
-    """Apply migrations/NNN_*.sql in order. Returns the versions applied now."""
+    """Apply migrations/NNN_*.sql in order. Returns the versions applied now.
+
+    The worker and the server both migrate at start. A session advisory lock serialises them: the second one waits,
+    then reads schema_migrations again and finds nothing left to do (it used to crash on the duplicate version)."""
     applied: list[str] = []
     with conn() as c:
-        c.execute(
-            "CREATE TABLE IF NOT EXISTS schema_migrations (version text PRIMARY KEY, applied_at timestamptz NOT NULL DEFAULT now())"
-        )
-        done = {r["version"] for r in c.execute("SELECT version FROM schema_migrations").fetchall()}
-        for f in sorted(MIGRATIONS.glob("*.sql")):
-            if f.stem in done:
-                continue
-            with c.transaction():
-                c.execute(f.read_text())
-                c.execute("INSERT INTO schema_migrations(version) VALUES (%s)", (f.stem,))
-            applied.append(f.stem)
+        c.execute("SELECT pg_advisory_lock(%s)", (MIGRATION_LOCK,))
+        try:
+            c.execute(
+                "CREATE TABLE IF NOT EXISTS schema_migrations (version text PRIMARY KEY, applied_at timestamptz NOT NULL DEFAULT now())"
+            )
+            done = {r["version"] for r in c.execute("SELECT version FROM schema_migrations").fetchall()}
+            for f in sorted(MIGRATIONS.glob("*.sql")):
+                if f.stem in done:
+                    continue
+                with c.transaction():
+                    c.execute(f.read_text())
+                    c.execute("INSERT INTO schema_migrations(version) VALUES (%s)", (f.stem,))
+                applied.append(f.stem)
+        finally:
+            c.execute("SELECT pg_advisory_unlock(%s)", (MIGRATION_LOCK,))
     return applied
 
 

@@ -45,7 +45,7 @@ XRAY_DIR = DATA_DIR / "xray"
 LOG_DIR = DATA_DIR / "logs"
 HOST = _env("SCOUT_HOST", "127.0.0.1")
 PORT = _int("SCOUT_PORT", 8710)
-USER_AGENT = _env("SCOUT_USER_AGENT", "AquaScout/1.0 (private game research tool)")
+USER_AGENT = _env("SCOUT_USER_AGENT", "Hitvane/1.0 (private game research tool)")
 DISK_MIN_FREE_GB = _float("SCOUT_DISK_MIN_FREE_GB", 5.0)
 
 
@@ -132,6 +132,8 @@ ADSCOPE_DATABASE_URL = _env("SCOUT_ADSCOPE_DATABASE_URL", "postgresql:///adscope
 # --------------------------------------------------------------------------- X-Ray (Aqua extractor)
 EXTRACTOR_DIR = Path(_env("SCOUT_EXTRACTOR_DIR", str(Path.home() / "Desktop/Aqua/extractor"))).expanduser()
 XRAY_KEEP_APK = _env("SCOUT_XRAY_KEEP_APK", "false").lower() == "true"
+# Automatic X-Rays of the biggest Android games (APKPure download, detect mode), per run every 6 hours; 0 switches off.
+XRAY_AUTO_PER_RUN = _int("SCOUT_XRAY_AUTO_PER_RUN", 10)
 ADB_PATH = _env("SCOUT_ADB", str(Path.home() / "Library/Android/sdk/platform-tools/adb"))
 
 # --------------------------------------------------------------------------- AI

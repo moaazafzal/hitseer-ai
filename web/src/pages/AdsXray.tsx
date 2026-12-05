@@ -6,21 +6,30 @@ import { Badge, Button, Card, Empty, ErrorBox, Icon, Input, KV, Notice, Page, Pa
 import { useFilters } from "./Search";
 
 // ------------------------------------------------------------------------ Ad library
+const LIBRARY: Record<string, string> = { meta: "Meta Ad Library", tiktok: "TikTok Ad Library", google: "Google Ads Transparency" };
+const isVideoUrl = (u?: string) => !!u && /\.(mp4|webm|mov)(\?|$)/i.test(u);
+
 function AdCard({ c, onOpen }: { c: any; onOpen: () => void }) {
   const [broken, setBroken] = useState(false);
-  const isVideo = c.media_url && /\.(mp4|webm|mov)(\?|$)/i.test(c.media_url);
+  // media_expired comes from the signed CDN link itself; broken covers links without an expiry stamp
+  const dead = c.media_expired || broken;
   return (
     <div className="bg-surface border border-line rounded-xl overflow-hidden flex flex-col">
       <button onClick={onOpen} className="bg-surface-2 aspect-[4/5] grid place-items-center overflow-hidden">
-        {c.thumb_url && !broken ? <img src={c.thumb_url} alt="" loading="lazy" referrerPolicy="no-referrer" onError={() => setBroken(true)} className="w-full h-full object-cover" />
-          : isVideo && !broken ? <video src={c.media_url} muted preload="metadata" onError={() => setBroken(true)} className="w-full h-full object-cover" />
-          : broken ? <span className="text-ink-2 text-[12px] p-4">Preview expired at the source{c.title ? `: ${c.title}` : ""}</span>
-          : <span className="text-ink-2 text-[12px] p-4">{c.title || c.body?.slice(0, 120) || "No preview"}</span>}
+        {!dead && c.thumb_url ? <img src={c.thumb_url} alt="" loading="lazy" referrerPolicy="no-referrer" onError={() => setBroken(true)} className="w-full h-full object-cover" />
+          : !dead && isVideoUrl(c.media_url) ? <video src={c.media_url} muted preload="metadata" onError={() => setBroken(true)} className="w-full h-full object-cover" />
+          : (
+            <span className="w-full h-full p-3 flex flex-col text-left">
+              <span className="text-[12px] whitespace-pre-line line-clamp-[10]">{c.body || c.title || "No ad text"}</span>
+              <span className="mt-auto pt-2 text-[11px] text-ink-2">{dead ? (c.media_expires_at ? `Media link expired ${fmtDate(c.media_expires_at)}` : "Media no longer available") : "No media"}</span>
+            </span>
+          )}
       </button>
       <div className="p-2.5 space-y-1 text-[12px]">
         <div className="flex items-center justify-between gap-1"><Badge tone="accent">{c.network || c.source}</Badge><span className="text-ink-2">{c.format}</span></div>
         {c.app_id ? <Link to={`/apps/${c.app_id}`} className="flex items-center gap-1.5 hover:text-accent"><Icon src={c.app_icon} size={18} rounded="rounded" /><span className="truncate">{c.app_title}</span></Link> : <div className="truncate">{c.advertiser || "Unknown advertiser"}</div>}
         <div className="text-ink-2">{fmtDate(c.first_seen)} → {fmtDate(c.last_seen)}</div>
+        {c.view_url && <a className="link block truncate" href={c.view_url} target="_blank" rel="noreferrer noopener" title="The ad on its public ad-library page">View in {LIBRARY[c.network] || "the ad library"} ↗</a>}
       </div>
     </div>
   );
@@ -36,8 +45,15 @@ export function Ads() {
   const one = useApi<any>(open ? `/api/ads/${open}` : null);
   const [text, setText] = useState(f.get("q"));
   const networks = Array.from(new Set<string>((q.data?.coverage || []).map((c: any) => c.network).filter(Boolean)));
+  const adscopeNewest = (q.data?.coverage || []).filter((c: any) => c.source === "adscope").map((c: any) => String(c.newest || "")).sort().pop();
+  const stale = adscopeNewest && Date.now() - new Date(adscopeNewest).getTime() > 14 * 86400_000 ? adscopeNewest : null;
   return (
-    <Page title="Ad Library" subtitle="Ad creatives from sources Aqua Scout may use: the official Meta Ad Library API (with your free token) and your AdScope captures.">
+    <Page title="Ad Library" subtitle="Ad creatives from the official Meta Ad Library API (with your free token) and your AdScope captures. Every ad links to its public ad-library page.">
+      {stale && (
+        <Notice tone="warn">
+          AdScope captures end on {fmtDate(stale)}. Ad networks sign their media links for a few days only, so those previews no longer load: cards show the ad text and open the ad on its public ad-library page (Meta, TikTok, Google keep ads there for about a year). Fresh creatives: add the free Meta token in .env, or run AdScope again.
+        </Notice>
+      )}
       {q.data?.blocked && (
         <Notice tone="warn">
           {q.data.blocked.meta && <div>Meta: {q.data.blocked.meta}</div>}
@@ -70,9 +86,10 @@ export function Ads() {
             {one.isLoading ? <Spinner /> : one.data && (
               <>
                 <div className="flex justify-between"><b>{one.data.advertiser || one.data.app_title}</b><Button small kind="ghost" onClick={() => setOpen(null)}>✕</Button></div>
-                {one.data.media_url && (/\.(mp4|webm|mov)(\?|$)/i.test(one.data.media_url) ? <video src={one.data.media_url} controls className="max-h-[60vh] mx-auto rounded" /> : <img src={one.data.media_url} alt="" referrerPolicy="no-referrer" className="max-h-[60vh] mx-auto rounded" />)}
+                {one.data.media_url && !one.data.media_expired && (isVideoUrl(one.data.media_url) ? <video src={one.data.media_url} controls muted className="max-h-[60vh] mx-auto rounded" /> : <img src={one.data.media_url} alt="" referrerPolicy="no-referrer" className="max-h-[60vh] mx-auto rounded" />)}
+                {one.data.media_expired && <Notice>The media link expired at the source on {fmtDate(one.data.media_expires_at)}.{one.data.view_url ? " The ad itself is still on its public ad-library page:" : ""} {one.data.view_url && <a className="link" href={one.data.view_url} target="_blank" rel="noreferrer noopener">open in {LIBRARY[one.data.network] || "the ad library"} ↗</a>}</Notice>}
                 {one.data.body && <div className="text-[13px] whitespace-pre-line">{one.data.body}</div>}
-                <KV rows={[["Network", one.data.network], ["Source", one.data.source], ["Format", one.data.format], ["Countries", (one.data.countries || []).join(", ")], ["Platforms", (one.data.platforms || []).join(", ")], ["Running", `${fmtDate(one.data.first_seen)} → ${fmtDate(one.data.last_seen)}`], ["Landing", one.data.landing_url && <a className="link break-all" href={one.data.landing_url} target="_blank" rel="noreferrer noopener">{one.data.landing_url}</a>], ["App", one.data.app_id && <Link className="link" to={`/apps/${one.data.app_id}`}>{one.data.app_title}</Link>]]} />
+                <KV rows={[["Network", one.data.network], ["Source", one.data.source], ["Format", one.data.format], ["Countries", (one.data.countries || []).join(", ")], ["Platforms", (one.data.platforms || []).join(", ")], ["Running", `${fmtDate(one.data.first_seen)} → ${fmtDate(one.data.last_seen)}`], ["Ad library page", one.data.view_url && <a className="link break-all" href={one.data.view_url} target="_blank" rel="noreferrer noopener">{LIBRARY[one.data.network] || one.data.view_url} ↗</a>], ["Landing", one.data.landing_url && <a className="link break-all" href={one.data.landing_url} target="_blank" rel="noreferrer noopener">{one.data.landing_url}</a>], ["App", one.data.app_id && <Link className="link" to={`/apps/${one.data.app_id}`}>{one.data.app_title}</Link>]]} />
               </>
             )}
           </div>

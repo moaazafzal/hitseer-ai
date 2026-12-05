@@ -1,6 +1,7 @@
 """Publisher detection: which publisher stands behind a studio account.
 
-Evidence kinds and weights (sum per developer -> score; label only when score >= LINK_THRESHOLD):
+Evidence kinds and weights (noisy-OR over kinds, strongest row per kind -> score; label only when
+score >= LINK_THRESHOLD):
   account_name     0.95  the store account name is the publisher's own account
   sdk              0.90  X-Ray found the publisher's SDK in the build (e.g. TinySauce -> Voodoo)
   app_ads_manager  0.85  app-ads.txt MANAGERDOMAIN/OWNERDOMAIN names the publisher domain
@@ -151,7 +152,7 @@ def detect_app_ads_evidence() -> int:
                         n += 1
             mine = {(x["system"], x["account"]) for x in f["lines"] if x["rel"] == "DIRECT"}
             for pid, theirs in pub_lines.items():
-                rare = [ln for ln in mine & theirs if freq[ln] <= 25]
+                rare = sorted(ln for ln in mine & theirs if freq[ln] <= 25)  # sorted: the detail must repeat run to run
                 if len(rare) >= 2:
                     w = min(0.6, 0.3 + 0.05 * len(rare))
                     _evidence(c, pid, d["id"], None, "app_ads_overlap",
@@ -212,18 +213,24 @@ def resolve() -> int:
     """Turn evidence into developers.publisher_id where the combined score clears the threshold."""
     changed = 0
     with db.tx() as c:
+        # Noisy-OR over evidence kinds, strongest row per kind: the same fact seen twice (a website that moved,
+        # two app-ads.txt snapshots) is still one piece of evidence.
         rows = c.execute(
-            """SELECT developer_id, publisher_id, 1 - exp(sum(ln(1 - least(weight, 0.999)))) AS score
-               FROM publisher_evidence WHERE developer_id IS NOT NULL GROUP BY 1, 2""").fetchall()
+            """SELECT developer_id, publisher_id, 1 - exp(sum(ln(1 - least(w, 0.999)))) AS score
+               FROM (SELECT developer_id, publisher_id, kind, max(weight) AS w FROM publisher_evidence
+                     WHERE developer_id IS NOT NULL GROUP BY 1, 2, 3) k
+               GROUP BY 1, 2""").fetchall()
         best: dict[int, tuple[int, float]] = {}
         for r in rows:
-            if r["developer_id"] not in best or r["score"] > best[r["developer_id"]][1]:
-                best[r["developer_id"]] = (r["publisher_id"], r["score"])
+            # Rounded: in floating point 1 - exp(ln(0.3)) is 0.6999…, which dropped website-only links (0.70 = threshold).
+            score = round(float(r["score"]), 6)
+            if r["developer_id"] not in best or score > best[r["developer_id"]][1]:
+                best[r["developer_id"]] = (r["publisher_id"], score)
         for dev_id, (pub_id, score) in best.items():
             if score >= LINK_THRESHOLD:
                 changed += c.execute(
                     """UPDATE developers SET publisher_id=%s, publisher_score=%s
-                       WHERE id=%s AND (publisher_id IS DISTINCT FROM %s OR publisher_score IS DISTINCT FROM %s)
+                       WHERE id=%s AND (publisher_id IS DISTINCT FROM %s OR publisher_score IS DISTINCT FROM %s::real)
                          AND coalesce(extra->>'publisher_manual','') = ''""",
                     (pub_id, round(score, 3), dev_id, pub_id, round(score, 3))).rowcount
             else:

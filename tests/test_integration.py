@@ -216,7 +216,7 @@ def test_read_endpoints_with_data(admin_client):
         f"/api/apps/{ios_id}/history", f"/api/apps/{ios_id}/timeline", f"/api/apps/{ios_id}/reviews", f"/api/apps/{ios_id}/similar",
         "/api/apps/by-key/android/com.example.boltsort", "/api/search?q=bolt", f"/api/compare?ids={ios_id},{and_id}",
         "/api/developers", "/api/publishers", "/api/publishers/voodoo", "/api/transfers", "/api/charts/options",
-        "/api/charts?country=us&chart=top_free&category=6014", "/api/charts/movers", "/api/charts/installs", "/api/feeds/new",
+        "/api/charts?country=us&chart=top_free&category=6014", "/api/charts/movers", "/api/charts/movers?hours=6", "/api/charts/installs", "/api/feeds/new", "/api/feeds/new?days=upcoming",
         "/api/feeds/events?kinds=version_update", "/api/radar", "/api/pulse", "/api/opportunities", "/api/catalog",
         "/api/steam", "/api/showcase", "/api/ads", "/api/xray", "/api/lists", "/api/saved-searches", "/api/alerts/rules",
         "/api/alerts/events", "/api/ai/status", "/api/ai/ideas", "/api/ai/runs", "/api/admin/health",

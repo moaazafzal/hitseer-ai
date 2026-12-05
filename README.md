@@ -1,9 +1,12 @@
-# Aqua Scout
+# Hitvane
 
 Private, self-hosted game market intelligence for Aqua Games: App Store, Google Play and Steam games, studios and
 hidden publishers, charts, releases, updates, ownership transfers, ads, SDK X-Rays, a Game Opportunity Engine and
 AI research on top of our own database. It covers the publicly documented AppBird.ai feature set at €0 a month;
 where no free, permitted data source exists, the app says so instead of showing invented numbers.
+
+Formerly "Aqua Scout" (renamed 2026-12-05; code names such as the `scout` package and the `aquascout` database
+are unchanged, see [Docs/AGENTS.md](Docs/AGENTS.md#name)).
 
 - Web app: <http://127.0.0.1:8710> (local only by default)
 - REST API: <http://127.0.0.1:8710/api/docs>
@@ -15,12 +18,12 @@ where no free, permitted data source exists, the app says so instead of showing 
 
 | Area | What you get |
 | --- | --- |
-| Discover | Overview dashboard, Daily Radar (new games worth a look, optional AI digest), New Releases, Updates feed, Top Charts (App Store, 40 countries), Movers (rank moves and exact Google Play install gains), Showcase gallery |
+| Discover | Overview dashboard, Daily Radar (new games worth a look, optional AI digest), New Releases and Upcoming (pre-orders), Updates feed, Top Charts (App Store, 40 countries), Movers (rank moves and exact Google Play install gains), Showcase gallery |
 | Search | Global search box; App Search with 30+ filters (store, genre, mechanic and theme tags, offer tags, studio country, release and update windows, inactivity, installs, ratings, price, rank, SDK, engine, both-stores); CSV / Excel export |
 | Apps | One page per game: metrics, screenshots and App Store preview videos, rating histogram, install and rank history charts, version and change timeline, reviews, similar games, ads, X-Ray, AI art-style brief, tag editing, watchlists |
 | Studios | Studio explorer and pages, publisher hub (30 seeded hybrid/hyper-casual publishers, add more), hidden-publisher detection with the evidence shown, ownership transfers |
-| Market | Market Pulse (release volume, mechanic trends), Game Opportunity Engine, tags and genres, Steam explorer (new, top sellers, most played, SteamSpy owner ranges) |
-| Ads and tech | Ad library (AdScope import; Meta Ad Library with a token), X-Ray of Android builds (engine, Unity version, scripting backend, SDKs by category, ad account keys, permissions) and Game DNA, plus εxodus tracker lists with a token |
+| Market | Market Pulse (release volume, mechanic trends), Game Opportunity Engine, tags and genres, Steam explorer (weekly top 100 sellers, new, most played, SteamSpy owner ranges) |
+| Ads and tech | Ad library (AdScope import; Meta Ad Library with a token; every ad links to its public ad-library page), X-Ray of Android builds (on request, and automatically for the 10 biggest games without one every 6 h) (engine, Unity version, scripting backend, SDKs by category, ad account keys, permissions) and Game DNA, plus εxodus tracker lists with a token |
 | AI | Playground (questions answered from the database through the MCP tools), Idea Lab (original concepts grounded in collected evidence), GDD generator, art-style analysis, AI tagging, Radar digest. Runs on the local Claude Code CLI (your subscription) or Ollama; no paid API |
 | Workspace | Watchlists, bookmarks, collections, saved searches, alerts (in-app, macOS notification, webhook), API keys, users with roles |
 | Admin | Data health (every job and source, last run, errors), settings overview, run any job now |
@@ -84,7 +87,7 @@ python -m scout mcp                  # MCP server on stdio
 ## Use it from Claude Code (MCP)
 
 ```bash
-claude mcp add aqua-scout -s user -- ~/Desktop/Aqua/aqua-scout/.venv/bin/python -m scout mcp
+claude mcp add hitvane -s user -- ~/Desktop/Aqua/aqua-scout/.venv/bin/python -m scout mcp
 ```
 
 Tools: the 15 AppBird MCP tool names (`search_apps`, `get_app`, `app_metrics_history`, `get_developer`, `top_charts`,
@@ -113,7 +116,7 @@ Add them to `.env`, then restart the worker and the server.
 ## Tests
 
 ```bash
-.venv/bin/python -m pytest                 # 118 offline tests; uses the aquascout_test database (dropped + recreated)
+.venv/bin/python -m pytest                 # 132 offline tests; uses the aquascout_test database (dropped + recreated)
 .venv/bin/python -m pytest -m live         # 5 live checks: one polite request per store
 .venv/bin/python scripts/screenshots.py OUT_DIR [--dark] [--pages /,/radar]   # every page, console + API errors
 ```

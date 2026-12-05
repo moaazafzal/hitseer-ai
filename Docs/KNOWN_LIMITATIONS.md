@@ -1,6 +1,6 @@
 # Known limitations
 
-What Aqua Scout cannot do, or does only partly, and why. The UI states these limits where they apply instead of
+What Hitvane cannot do, or does only partly, and why. The UI states these limits where they apply instead of
 showing invented data.
 
 ## Data that does not exist for free
@@ -42,16 +42,23 @@ showing invented data.
   deleted, lookups now remember their storefront, and changes are only compared within one storefront (regression
   tests in `tests/test_db.py`). Apps that were first seen outside the US switch once to the US storefront when they
   are sold there.
-- **Hidden-publisher links are evidence-based.** A studio is linked only when the combined evidence reaches 0.7, so
-  many real publisher relationships stay unlinked until more evidence (X-Ray SDKs, app-ads.txt, transfers) arrives.
-  Weak evidence is kept and shown as a score.
+- **Hidden-publisher links are evidence-based.** A studio is linked only when the combined evidence reaches 0.7
+  (noisy-OR over evidence kinds, the strongest row of each kind), so many real publisher relationships stay unlinked
+  until more evidence (X-Ray SDKs, app-ads.txt, transfers) arrives. Weak evidence is kept and shown as a score. A
+  website on the publisher's own domain alone is enough (0.7); until 2026-12-05 rounding kept those at 0.6999.
 - **Rule tags are keyword-based.** They read titles, subtitles, store tags and specific description phrases; AI
   tagging fills in 40 games a day; manual edits win. Keywords can still misfire on story text (Subway Surfers'
   short description mentions "his dog", so it carries the Animals theme); remove such tags by hand on the app page.
   Broad words are kept out of description rules: "conquer jelly" made Candy Crush a 4X strategy game until the rule
   was limited to war / 4X phrases (531 wrong strategy tags removed on 2026-12-05).
-- **AdScope previews expire.** Facebook CDN preview links are signed and expire; the ad card shows a placeholder and
-  the landing page link instead.
+- **Ad media links expire.** Meta, TikTok and Google sign their creative URLs for a few days. The AdScope captures
+  end on 2026-08-24, so none of their previews load any more: cards show the ad text, "media link expired <date>"
+  and a link to the ad on the network's public ad library (Meta and TikTok keep ads there for about a year). Fresh
+  creatives need a new AdScope run or the free Meta Ad Library token. Hitvane does not store media files.
+- **Upcoming games.** App Store pre-orders and Steam "coming soon" pages carry an announced date. They are listed
+  under New Releases → Upcoming and never counted as releases; the date can still move.
+- **Movers with little history.** Until a chart has a capture old enough for the chosen window, Movers compares
+  with the oldest capture and says so. US game charts are captured hourly, other markets and genres once a day.
 - **SteamSpy owner counts are estimates** and are labelled as such.
 
 ## Operations

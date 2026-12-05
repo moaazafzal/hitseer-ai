@@ -1,5 +1,5 @@
 #!/bin/bash
-# Run the Aqua Scout worker and web server as macOS LaunchAgents: start at login, restart after a crash.
+# Run the Hitvane worker and web server as macOS LaunchAgents: start at login, restart after a crash.
 #
 #   scripts/install-launchd.sh install     write + load both agents (stops nothing else; stop manual runs first)
 #   scripts/install-launchd.sh uninstall   unload + remove both agents
@@ -19,7 +19,7 @@ LOGS="$ROOT/data/logs"
 DOMAIN="gui/$(id -u)"
 NAMES=(worker server)
 
-label() { echo "com.aquascout.$1"; }
+label() { echo "com.hitvane.$1"; }
 plist() { echo "$AGENTS/$(label "$1").plist"; }
 
 write_plist() {

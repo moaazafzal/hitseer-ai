@@ -3,7 +3,7 @@ requires = ["setuptools>=69"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "aqua-scout"
+name = "hitvane"
 version = "1.0.0"
 description = "Private game market intelligence: App Store, Google Play, Steam, publishers, X-Ray, AI research."
 requires-python = ">=3.11"

@@ -1,4 +1,4 @@
-# Feature parity: AppBird.ai feature set vs Aqua Scout
+# Feature parity: AppBird.ai feature set vs Hitvane
 
 Scope: every feature in the planning inventory ("Can we build our own AppBird.ai for €0?", 2026-12-05), which lists
 AppBird's publicly documented features (pricing comparison, product pages, API and MCP docs). AppBird's logged-in
@@ -18,20 +18,20 @@ Where: UI path, `API` = REST route, `MCP` = tool name. Tests name the pytest fil
 
 ## 1. Feature inventory
 
-| # | Feature | Status | How Aqua Scout does it | Where | Tests |
+| # | Feature | Status | How Hitvane does it | Where | Tests |
 | --- | --- | --- | --- | --- | --- |
-| 1 | New game discovery | DONE (iOS, Steam) · PARTIAL (Android) | App Store "new free / new paid" feeds on all 175 storefronts twice a day (about 100 newest per feed), Steam new releases daily. Google Play has no permitted new-releases feed: Android games are found through category pages, the games home, related links, iOS bundle ids and studio pages | `/new`, `/radar`; API `/api/feeds/new`; MCP `new_releases` | test_db, test_jobs |
+| 1 | New game discovery | DONE (iOS, Steam) · PARTIAL (Android) | App Store "new free / new paid" feeds on all 175 storefronts twice a day (about 100 newest per feed), Steam new releases daily. Google Play has no permitted new-releases feed: Android games are found through category pages, the games home, related links, iOS bundle ids and studio pages. Announced games with a future date (App Store pre-orders, Steam coming soon) are listed under Upcoming and never counted as releases | `/new`, `/radar`; API `/api/feeds/new`; MCP `new_releases` | test_db, test_jobs |
 | 2 | New app discovery (non-games) | PARTIAL | Collectors keep games only, on purpose (25K+ non-game rows per run are skipped). Any app can still be tracked by URL and searched with type "apps" | Track box, `/search?type=apps` | test_db (type filter) |
 | 3 | Global search | DONE | Search box in the top bar: games, studios, publishers (full-text + trigram) | top bar; API `/api/search` | test_integration |
 | 4 | Advanced search filters | DONE | 30+ filters: stores, genre, tags (all / any / none), offer tags, studio country, publisher, release window, updated within, inactive for, installs, ratings, rating, price, best rank, has video, status, SDK, engine, both stores, charting, list | `/search`; API `/api/apps`; MCP `search_apps` | test_db::test_search_filters |
 | 5 | App Store integration | DONE | Lookup API, legacy RSS charts and new-app feeds, reviews RSS, product pages (IAP list, rating histogram, similar apps) | everywhere | test_parsers, test_live |
 | 6 | Google Play integration | PARTIAL | Details pages (exact installs counter, ratings, histogram, IAP range, ads flag, developer contact), category / games home / studio pages. Not used because robots.txt disallows them: search, reviews API, charts | app pages, `/movers` | test_parsers, test_live |
-| 7 | Steam integration | DONE | Featured lists (new, top sellers, coming soon, specials), most played, appdetails, SteamSpy owner ranges and CCU. Full catalog with a free key (TOKEN) | `/steam`; MCP `steam_charts` | test_parsers, test_live |
+| 7 | Steam integration | DONE | Weekly top 100 sellers (Steam Charts API, games only: hardware and DLC dropped), featured lists (new, top sellers, coming soon, specials), most played, appdetails, SteamSpy owner ranges and CCU. Full catalog with a free key (TOKEN) | `/steam`; MCP `steam_charts` | test_parsers, test_live |
 | 8 | Top free games | DONE (iOS, Steam) · BLOCKED (Android) | App Store top free per country and genre. Android: Google publishes no permitted chart source, so Android momentum is ranked by exact daily install gains instead | `/charts`; MCP `top_charts` | test_db::test_chart_runs_set_best_rank |
 | 9 | Top paid games | DONE (iOS) · BLOCKED (Android) | App Store top paid | `/charts` | same |
 | 10 | Top-grossing games | DONE (iOS, Steam top sellers) · BLOCKED (Android) | App Store top grossing | `/charts` | same |
 | 11 | Rankings by country | DONE (iOS) | US hourly; 10 markets with all 17 game genres daily; 30 more markets with the overall Games charts daily (600 charts a day) | `/charts` country picker | test_jobs |
-| 12 | Trending games | DONE (iOS ranks) · PARTIAL (Android) | Rank movers per chart; Android: exact install gains over 7 days (needs two daily snapshots, so it fills in from day 2); Opportunity Engine "rising" list | `/movers`, `/opportunities`; MCP `top_movers`, `install_movers` | test_jobs |
+| 12 | Trending games | DONE (iOS ranks) · PARTIAL (Android) | Rank movers per chart vs 6 hours, 1, 3 or 7 days (with less history: vs the oldest capture, labelled); Android: exact install gains over 7 days (needs two daily snapshots, so it fills in from day 2); Opportunity Engine "rising" list | `/movers`, `/opportunities`; MCP `top_movers`, `install_movers` | test_jobs |
 | 13 | Rank history | DONE from 2026-12-05 | Every chart capture is stored (`chart_runs`); app pages chart up to three rank series | app page History tab; MCP `app_metrics_history` | test_db |
 | 14 | App detail pages | DONE | Metrics, monetisation, store data, studio, publisher link, tags, IAP list, release notes, history, timeline, reviews, similar, ads, X-Ray, AI art brief | `/apps/:id` | test_integration, screenshots |
 | 15 | Screenshots and video galleries | DONE | Store screenshots on app pages and in the Showcase. App Store preview videos (HLS) from the product pages of watched and top-50 charting games, played inline (muted at start; hls.js loads only on play); Google Play (YouTube) and Steam (mp4) promo video links | app page, `/showcase` | test_parsers, test_db, test_jobs; playback checked in Chrome |
@@ -43,14 +43,14 @@ Where: UI path, `API` = REST route, `MCP` = tool name. Tests name the pytest fil
 | 21 | Download estimates | NOT BUILT (by rule) | No modelled estimates: they would be invented numbers. Exact Play counters and labelled SteamSpy ranges instead | — | — |
 | 22 | Ratings and reviews | DONE (iOS) · PARTIAL (Android, Steam) | iOS: rating, count, 1-5 star histogram, 50 newest reviews per country (US, GB) for watched and top games (12K on day one). Android: rating, count, histogram; review texts BLOCKED (robots.txt disallows the review endpoints and the details page no longer embeds them). Steam: recommendation count | app page Reviews; MCP `app_reviews` | test_parsers, test_db |
 | 23 | Version history | DONE from 2026-12-05 | Every version seen with notes, size, minimum OS; earlier versions are not reconstructable | app page Timeline | test_db::test_change_detection |
-| 24 | Game update timeline | DONE | Update feed with release notes; per-app timeline of every event (update, rename, price, monetisation, icon, screenshots, install milestone, transfer, removal) | `/updates`, app Timeline; MCP `app_timeline` | test_db |
+| 24 | Game update timeline | DONE | Update feed with release notes (store-reported for versions released in the 30 days before a game was first seen, detected after that); per-app timeline of every event (update, rename, price, monetisation, icon, screenshots, install milestone, transfer, removal) | `/updates`, app Timeline; MCP `app_timeline` | test_db |
 | 25 | Ownership transfers | DONE | A tracked app changing developer account becomes a `developer_change` event | `/transfers`; MCP `transfers` | test_db::test_change_detection |
 | 26 | Daily Radar | DONE | New games per day scored (linked publisher, starred studio, uncommon tag pairs, hybrid-casual signals, charting rank, Play installs, both stores, promo video, studio size) with reasons and picks; optional one-call AI digest | `/radar`, Overview; MCP `daily_radar` | test_jobs |
 | 27 | Market Pulse | DONE | Release volume per store and day, mechanic trends by week, top tags, genres | `/pulse`; MCP `market_pulse` | test_integration |
-| 28 | Advertising intelligence | PARTIAL · TOKEN | AdScope import (the studio's own ad collector, 1,318 TikTok / Meta / Google creatives, 410 linked to games on day one); Meta Ad Library API for watched games with a token. AppLovin, Mintegral, Unity, ironSource, Moloco: BLOCKED (no public library) | `/ads`, app Ads tab; MCP `search_ads`, `get_ad` | test_integration |
+| 28 | Advertising intelligence | PARTIAL · TOKEN | AdScope import (the studio's own ad collector, 1,318 TikTok / Meta / Google creatives, 410 linked to games on day one); Meta Ad Library API for watched games with a token. AppLovin, Mintegral, Unity, ironSource, Moloco: BLOCKED (no public library). Every ad links to its public ad-library page; media links signed by the networks expire after a few days, which the cards say (the AdScope captures end 2026-08-24, so their previews are gone: re-run AdScope or add the Meta token for fresh creatives) | `/ads`, app Ads tab; MCP `search_ads`, `get_ad` | test_integration |
 | 29 | Video ad discovery | PARTIAL · TOKEN | Video creatives from AdScope; Meta with a token | `/ads?format=video` | — |
 | 30 | Playable ad discovery | BLOCKED | No network publishes playable ads and AdScope stores video and image only | — | — |
-| 31 | X-Ray technical reports | DONE (Android) · TOKEN (εxodus) · BLOCKED (iOS) | Android build from upload, local path, phone (`adb`) or APKPure (`apkeep`): engine, Unity version, scripting backend, ABIs, SDK list by category, AdMob / AppLovin / Facebook ids, permissions, manifest. εxodus tracker lists for 150 top Android games a day with a token. iOS builds are FairPlay-encrypted | `/xray`, app X-Ray tab; MCP `search_reports`, `get_report`, `list_xray_integrations` | test_integration (fixture), end-to-end run on a real XAPK |
+| 31 | X-Ray technical reports | DONE (Android) · TOKEN (εxodus) · BLOCKED (iOS) | Android build from upload, local path, phone (`adb`) or APKPure (`apkeep`): engine, Unity version, scripting backend, ABIs, SDK list by category, AdMob / AppLovin / Facebook ids, permissions, manifest. Automatic: the 10 biggest Android games without a recent report every 6 h (`xray_auto`, APKPure). iOS pages show the X-Ray of the Android build of the same game. εxodus tracker lists for 150 top Android games a day with a token. iOS builds are FairPlay-encrypted | `/xray`, app X-Ray tab; MCP `search_reports`, `get_report`, `list_xray_integrations` | test_integration (fixture), end-to-end run on a real XAPK |
 | 32 | Game engine detection | DONE (Android builds) | From native libraries and data files | X-Ray | test_integration |
 | 33 | SDK and ad network detection | DONE (Android builds) | Extractor signatures plus publisher SDK prefixes; categories: publisher, mediation, ads, attribution, analytics, crash, consent, payments, backend, social, engine libraries | X-Ray, search filter `sdk` | test_units, test_integration |
 | 34 | SDK version detection | PARTIAL | Unity version, Play Billing library version and versions present in the extractor evidence; most SDKs do not expose a version in the build | X-Ray detail | test_integration |
@@ -121,7 +121,7 @@ key (`/apps/ios/<id>`, `/apps/android/<package>`).
 
 ## 4. AppBird MCP tool names
 
-| AppBird tool | Aqua Scout | Notes |
+| AppBird tool | Hitvane | Notes |
 | --- | --- | --- |
 | search_apps | DONE | same filters as App Search |
 | get_app | DONE | |

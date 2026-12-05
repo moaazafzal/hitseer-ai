@@ -5,6 +5,21 @@ import { AppTable, AppTitle, Badge, Card, Empty, ErrorBox, ExportLinks, Icon, Ma
 import { FilterBar, SaveSearch, useFilters } from "./Search";
 
 // ------------------------------------------------------------------------ Daily Radar
+// A day's AI digest is written by the 19:30 radar run of the NEXT day, once the day's releases are complete.
+function NoDigest({ day, days, onPick }: { day: string; days: any[]; onPick: (day: string) => void }) {
+  const newest = days.find((d) => d.has_digest)?.day;
+  const newestDay = newest ? String(newest).slice(0, 10) : "";
+  const later = newestDay && newestDay < day;
+  return (
+    <div className="text-ink-2 text-[13px] space-y-1">
+      <div>{later || !newestDay
+        ? "No AI digest yet: a day's digest is written once the day is over, by the 19:30 radar run of the next day."
+        : "No AI digest for this day (the Claude CLI was not available when it was due)."}</div>
+      {newestDay && newestDay !== day && <button type="button" className="link" onClick={() => onPick(newestDay)}>Read the latest digest · {fmtDate(newestDay)}</button>}
+    </div>
+  );
+}
+
 export function Radar() {
   const [sp, setSp] = useSearchParams();
   const day = sp.get("day") || "";
@@ -14,13 +29,13 @@ export function Radar() {
   const r = q.data.radar;
   const all = r?.stats?.all || [];
   return (
-    <Page title="Daily Radar" subtitle="Every game released that day, scored for 'worth a look': publisher studios, rare mechanic pairs, early traction, both stores."
+    <Page title="Daily Radar" subtitle="Every mobile game (App Store, Google Play) released that day, scored for 'worth a look': publisher studios, rare mechanic pairs, early traction, both stores. Steam launches are under New Releases and Steam."
       actions={<Select value={day || (r?.day ?? "")} onChange={(v) => setSp(v ? { day: v } : {})} options={(q.data.days || []).map((d: any) => [String(d.day).slice(0, 10), `${String(d.day).slice(0, 10)} · ${d.total ?? 0} games`] as [string, string])} />}>
       {!r ? <Card><Empty title="No radar yet" note="The radar is built at 07:30 and 19:30 from the day's releases." /></Card> : (
         <>
           <div className="grid lg:grid-cols-3 gap-4">
             <Card title="Digest" className="lg:col-span-1">
-              {r.summary ? <div className="text-[13px]"><Markdown text={r.summary} /></div> : <div className="text-ink-2 text-[13px]">No AI digest for this day (AI digest runs with the evening radar when the Claude CLI is available).</div>}
+              {r.summary ? <div className="text-[13px]"><Markdown text={r.summary} /></div> : <NoDigest day={String(r.day).slice(0, 10)} days={q.data.days || []} onPick={(v) => setSp({ day: v })} />}
               <div className="grid grid-cols-3 gap-2 mt-3 text-center">
                 <div><div className="text-[20px] font-semibold">{fmtInt(r.stats?.total)}</div><div className="text-[11px] text-ink-2">games</div></div>
                 <div><div className="text-[20px] font-semibold">{fmtInt(r.stats?.ios)}</div><div className="text-[11px] text-ink-2">iOS</div></div>
@@ -68,11 +83,22 @@ export function NewReleases() {
   const query = new URLSearchParams({ ...params, limit: String(limit), offset: String(offset) }).toString();
   const q = useApi<any>(`/api/feeds/new?${query}`);
   const byDay = useMemo(() => (q.data ? pivot(q.data.by_day, "day", "platform", "n", ["ios", "android", "steam"]) : null), [q.data]);
+  const upcoming = f.get("days") === "upcoming";
+  const { days: _days, ...saved } = params;
   return (
-    <Page title="New Releases" subtitle="Games as they launch on the App Store (all storefronts), Google Play and Steam."
-      actions={<><Select value={f.get("days")} onChange={(v) => f.set({ days: v })} options={[["1", "24 hours"], ["3", "3 days"], ["7", "7 days"], ["14", "14 days"], ["30", "30 days"], ["90", "90 days"]]} /><SaveSearch params={{ ...params, released_within_days: f.get("days") }} /><ExportLinks path={`/api/feeds/new?${new URLSearchParams(params)}`} /></>}>
+    <Page title={upcoming ? "Upcoming games" : "New Releases"}
+      subtitle={upcoming
+        ? "Announced games with a future release date: App Store pre-orders and Steam 'coming soon' pages. Not counted as releases until the day comes."
+        : "Games as they launch on the App Store (all storefronts), Google Play and Steam."}
+      actions={<><Select value={f.get("days")} onChange={(v) => f.set({ days: v })} options={[["1", "24 hours"], ["3", "3 days"], ["7", "7 days"], ["14", "14 days"], ["30", "30 days"], ["90", "90 days"], ["upcoming", "Upcoming (pre-orders)"]]} /><SaveSearch params={upcoming ? { ...saved, upcoming: "true" } : { ...saved, released_within_days: f.get("days") }} /><ExportLinks path={`/api/feeds/new?${new URLSearchParams(params)}`} /></>}>
       <FilterBar f={f} show={["q", "platform", "tags", "genre", "dev_country", "publisher", "min_installs", "counterpart", "sort", "flags"]} />
-      {byDay && byDay.x.length > 0 && <Card title="Releases per day"><Chart kind="bar" stack x={byDay.x} series={byDay.series} height={200} /></Card>}
+      {!upcoming && q.data?.upcoming_total > 0 && (
+        <div className="text-[12px] text-ink-2">
+          {fmtInt(q.data.upcoming_total)} announced games with a future release date are left out here.{" "}
+          <button type="button" className="link" onClick={() => f.set({ days: "upcoming" })}>Show upcoming games</button>
+        </div>
+      )}
+      {byDay && byDay.x.length > 0 && <Card title={upcoming ? "Upcoming releases per day" : "Releases per day"}><Chart kind="bar" stack x={byDay.x} series={byDay.series} height={200} /></Card>}
       <Card>
         {q.isLoading ? <Spinner /> : q.error ? <ErrorBox error={q.error} /> : (
           <>
@@ -95,7 +121,13 @@ const EVENT_TABS: [string, string][] = [
 function EventDetail({ e }: { e: any }) {
   const o = e.old || {}, n = e.new || {};
   switch (e.kind) {
-    case "version_update": return <div><span className="text-ink-2">{o.version || "?"} →</span> <b>{n.version}</b>{n.notes && <div className="text-ink-2 text-[12px] line-clamp-2 max-w-2xl">{n.notes}</div>}</div>;
+    case "version_update": return (
+      <div>
+        {o.version && <span className="text-ink-2">{o.version} → </span>}<b>{n.version}</b>
+        {n.first_seen && <span className="ml-2 text-[11px] text-ink-2" title="Version and date as published by the store when we first saw this game; the earlier version is unknown">store-reported</span>}
+        {n.notes && <div className="text-ink-2 text-[12px] line-clamp-2 max-w-2xl">{n.notes}</div>}
+      </div>
+    );
     case "title_change": return <div><span className="text-ink-2 line-through">{o.title}</span> → <b>{n.title}</b></div>;
     case "icon_change": return <div className="flex items-center gap-2"><Icon src={o.icon_url} size={28} /> → <Icon src={n.icon_url} size={28} /></div>;
     case "screenshots_change": return <div className="text-ink-2">{(o.count ?? "?")} → {(n.count ?? "?")} screenshots</div>;
@@ -114,12 +146,12 @@ export function Updates() {
   const query = new URLSearchParams({ ...params, limit: String(limit), offset: String(offset) }).toString();
   const q = useApi<any>(`/api/feeds/events?${query}`);
   return (
-    <Page title="Updates" subtitle="Change log across tracked games: new versions with notes, renames, icon and screenshot swaps, price and monetisation changes."
+    <Page title="Updates" subtitle="Change log across tracked games: new versions with notes (store-reported for the last 30 days, then every change we detect), renames, icon and screenshot swaps, price and monetisation changes."
       actions={<ExportLinks path={`/api/feeds/events?${new URLSearchParams(params)}`} />}>
       <Tabs tabs={EVENT_TABS} value={f.get("kinds")} onChange={(v) => f.set({ kinds: v })} />
       <FilterBar f={f} show={["q", "platform", "tags", "publisher", "min_installs", "max_rank", "flags"]} />
       <Card>
-        {q.isLoading ? <Spinner /> : q.error ? <ErrorBox error={q.error} /> : q.data.items.length === 0 ? <Empty title="No changes recorded yet" note="Changes are detected when a refreshed store record differs from the stored one (every 30–60 min for charting games, daily for the rest)." /> : (
+        {q.isLoading ? <Spinner /> : q.error ? <ErrorBox error={q.error} /> : q.data.items.length === 0 ? <Empty title="No changes match" note="Version updates include store-reported releases of the last 30 days; renames, icon, screenshot and price changes are detected when a refreshed store record differs from the stored one (every 30–60 min for charting games, daily for the rest)." /> : (
           <>
             <Pager total={q.data.total} limit={limit} offset={offset} onChange={(o) => f.set({ offset: String(o) })} />
             <div className="divide-y divide-line">
@@ -171,7 +203,7 @@ export function Charts() {
         </div>
       </Card>
       {platform === "android" ? (
-        <Card><Empty title="Google Play top charts are not available" note="Google exposes Play charts only through an internal endpoint that its robots.txt disallows, so Aqua Scout does not read them. Use Movers → Android install gains: exact daily install-counter growth for every tracked game.">
+        <Card><Empty title="Google Play top charts are not available" note="Google exposes Play charts only through an internal endpoint that its robots.txt disallows, so Hitvane does not read them. Use Movers → Android install gains: exact daily install-counter growth for every tracked game.">
           <Link to="/movers?tab=installs" className="link">Open Android install gains →</Link></Empty></Card>
       ) : (
         <Card title={q.data?.run ? `${label(chart)} · ${country.toUpperCase()}${platform === "ios" ? ` · ${genres[category] || category}` : ""}` : undefined}
@@ -213,7 +245,9 @@ export function Movers() {
   const tab = sp.get("tab") || "charts";
   const country = sp.get("country") || "us", chart = sp.get("chart") || "top_free", category = sp.get("category") || "6014", days = sp.get("days") || "1";
   const set = (patch: Record<string, string>) => { const n = new URLSearchParams(sp); Object.entries(patch).forEach(([k, v]) => n.set(k, v)); setSp(n, { replace: true }); };
-  const q = useApi<any>(tab === "charts" ? `/api/charts/movers?country=${country}&chart=${chart}&category=${category}&days=${days}` : null);
+  // "6h" compares hourly captures (US game charts); plain numbers are days.
+  const window = days.endsWith("h") ? `hours=${parseInt(days, 10)}` : `days=${days}`;
+  const q = useApi<any>(tab === "charts" ? `/api/charts/movers?country=${country}&chart=${chart}&category=${category}&${window}` : null);
   const inst = useApi<any>(tab === "installs" ? `/api/charts/installs?days=${days === "1" ? 7 : days}` : null);
   const opts = useApi<any>("/api/charts/options");
   const genres = opts.data?.apple_genres || {};
@@ -227,22 +261,31 @@ export function Movers() {
               <Select value={country} onChange={(v) => set({ country: v })} options={["us", "gb", "de", "fr", "jp", "kr", "cn", "br", "ca", "au"].map((c) => [c, c.toUpperCase()] as [string, string])} />
               <Select value={chart} onChange={(v) => set({ chart: v })} options={[["top_free", "Top Free"], ["top_grossing", "Top Grossing"], ["top_paid", "Top Paid"]]} />
               <Select value={category} onChange={(v) => set({ category: v })} options={Object.entries(genres).map(([k, v]) => [k, String(v)] as [string, string])} />
-              <Select value={days} onChange={(v) => set({ days: v })} options={[["1", "vs 1 day ago"], ["3", "vs 3 days ago"], ["7", "vs 7 days ago"]]} />
+              <Select value={days} onChange={(v) => set({ days: v })} options={[["6h", "vs 6 hours ago"], ["1", "vs 1 day ago"], ["3", "vs 3 days ago"], ["7", "vs 7 days ago"]]} />
             </div>
           </Card>
           {q.isLoading ? <Spinner /> : q.error ? <ErrorBox error={q.error} /> : q.data.note ? <Card><Empty title="Not enough history yet" note={q.data.note} /></Card> : (
+            <>
+            <div className="text-[12px] text-ink-2">Capture of {fmtDateTime(q.data.captured_at)} compared with {fmtDateTime(q.data.compared_to)}.</div>
+            {q.data.partial && (
+              <Notice tone="warn">
+                Not {q.data.partial.window} of history yet, so this compares with the oldest capture ({ago(q.data.compared_to)}).
+                The full {q.data.partial.window} comparison is available from {fmtDateTime(q.data.partial.full_from)}.
+              </Notice>
+            )}
             <div className="grid md:grid-cols-2 xl:grid-cols-4 gap-4">
               <MoverList title="Climbers" rows={q.data.climbers} kind="up" />
               <MoverList title="Fallers" rows={q.data.fallers} kind="down" />
               <MoverList title="New entries" rows={q.data.new} kind="new" />
               <MoverList title="Dropped out" rows={q.data.dropped} kind="out" />
             </div>
+            </>
           )}
         </>
       ) : (
         <Card title="Biggest exact install gains (Google Play)" actions={<><Select value={days === "1" ? "7" : days} onChange={(v) => set({ days: v })} options={[["3", "3 days"], ["7", "7 days"], ["14", "14 days"], ["30", "30 days"]]} /><ExportLinks path={`/api/charts/installs?days=${days === "1" ? 7 : days}`} /></>}>
           {inst.isLoading ? <Spinner /> : inst.error ? <ErrorBox error={inst.error} /> : <AppTable items={inst.data.items} cols={["gain", "installs", "genre", "tags", "released"]}
-            empty={<Empty title="Needs at least two days of install snapshots" note="Google Play shows an exact install counter on each store page. Aqua Scout stores it daily; gains appear from the second day." />} />}
+            empty={<Empty title="Needs at least two days of install snapshots" note="Google Play shows an exact install counter on each store page. Hitvane stores it daily; gains appear from the second day." />} />}
         </Card>
       )}
     </Page>
