@@ -3,6 +3,7 @@ import { Link, Navigate, useNavigate, useParams } from "react-router-dom";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { api } from "../api";
 import { Chart } from "../components/Chart";
+import { PreviewVideo } from "../components/Video";
 import { AddToList, AppTable, Badge, Button, Card, Empty, ErrorBox, Icon, Input, KV, Markdown, Notice, Page, PlatformBadge, Spinner, Tabs, ago, fmtDate, fmtDateTime, fmtInt, tagLabel, useApi } from "../components/ui";
 
 const EVENT_LABEL: Record<string, string> = {
@@ -174,6 +175,9 @@ export function AppDetail() {
   if (q.error) return <Page title="App"><ErrorBox error={q.error} /></Page>;
   const a = q.data;
   const dev = a.developer_info;
+  const shots: string[] = a.screenshots || [];
+  // App Store preview videos (from the product page); store data, so only https URLs are used
+  const previews: { url: string; poster?: string | null }[] = (a.extra?.videos || []).filter((v: any) => typeof v?.url === "string" && v.url.startsWith("https://"));
   return (
     <Page
       title={<span className="flex items-center gap-3"><Icon src={a.icon_url} size={56} rounded="rounded-2xl" /><span>{a.title}<span className="block text-[13px] font-normal text-ink-2 mt-1 flex items-center gap-2"><PlatformBadge p={a.platform} />{dev && <Link to={`/studios/${dev.id}`} className="hover:text-ink">{dev.name}</Link>}{a.publisher && <Link to={`/publishers/${a.publisher_slug}`}><Badge tone="accent">{a.publisher}</Badge></Link>}{a.status !== "active" && <Badge tone="bad">{a.status}</Badge>}</span></span></span>}
@@ -196,8 +200,15 @@ export function AppDetail() {
       {tab === "overview" && (
         <div className="grid lg:grid-cols-3 gap-4">
           <div className="lg:col-span-2 space-y-4">
-            {((a.screenshots || []).length > 0 || a.video_url) && (
-              <Card title="Screenshots" actions={a.video_url ? <a className="link text-[13px] whitespace-nowrap" href={a.video_url.replace(/^https?:\/\/(?:www\.)?youtube\.com\/embed\/([\w-]+).*$/, "https://www.youtube.com/watch?v=$1")} target="_blank" rel="noreferrer noopener">Promo video ↗</a> : undefined}><div className="flex gap-2 overflow-x-auto scrollbar-thin pb-1">{a.screenshots.map((s: string) => <img key={s} src={s} alt="" loading="lazy" referrerPolicy="no-referrer" className="h-64 rounded-lg border border-line" />)}</div></Card>
+            {(shots.length > 0 || previews.length > 0 || a.video_url) && (
+              <Card title={previews.length ? "Screenshots and preview videos" : "Screenshots"}
+                actions={!previews.length && a.video_url ? <a className="link text-[13px] whitespace-nowrap" href={a.video_url.replace(/^https?:\/\/(?:www\.)?youtube\.com\/embed\/([\w-]+).*$/, "https://www.youtube.com/watch?v=$1")} target="_blank" rel="noreferrer noopener">Promo video ↗</a> : undefined}>
+                <div className="flex gap-2 overflow-x-auto scrollbar-thin pb-1">
+                  {previews.map((v) => <PreviewVideo key={v.url} src={v.url} poster={v.poster} />)}
+                  {shots.map((s: string) => <img key={s} src={s} alt="" loading="lazy" referrerPolicy="no-referrer" className="h-64 rounded-lg border border-line" />)}
+                </div>
+                {previews.length > 0 && <div className="text-[12px] text-ink-2 mt-1">App Store preview videos start muted; use the player controls for sound.</div>}
+              </Card>
             )}
             <Card title="Description"><div className="text-[13px] whitespace-pre-line line-clamp-[18]">{a.description || "–"}</div></Card>
             {a.release_notes && <Card title="Latest release notes"><div className="text-[13px] whitespace-pre-line">{a.release_notes}</div></Card>}

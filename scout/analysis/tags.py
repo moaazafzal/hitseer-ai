@@ -1,8 +1,8 @@
 """Rule-based mechanic / theme / business tags.
 
 Rules read the title, subtitle/summary, the store's own tags (Play category chips, Steam genres) and the
-genre. The description is used only for patterns marked desc=True (specific multi-word phrases), because
-long descriptions mention everything. AI tags (source='ai') come from analysis via Claude and are stored
+genre. The description is used only for patterns marked desc=True (specific multi-word phrases) or for a tag's
+stricter desc_pattern, because long descriptions mention everything. AI tags (source='ai') come from analysis via Claude and are stored
 next to these; both are visible with their source in the UI.
 """
 from __future__ import annotations
@@ -18,7 +18,13 @@ class Tag:
     kind: str
     pattern: str
     desc: bool = False
+    desc_pattern: str | None = None  # stricter pattern for the description (implies desc=True)
 
+
+_FOUR_X = (r"\b4x[\s-]+(strateg\w*|style|games?|gameplay|survival|battles?|mechanics|mmo\w*|tabletop|war|empire|elements|experience)\b"
+           r"|\b(classic|true|mini|streamlined|complete|epic|naval|hardcore|deep|full)[\s'\u2018\u2019]+4x\b|\b4x \(e?x?plore|\b4x and mmo")
+_CONQUER = (r"\bconquer (the |new |enemy |rival |other |your )?(world|worlds|kingdoms?|lands?|empires?|enemies|territor(y|ies)|"
+            r"castles?|cities|planets?|galaxy|galaxies|continents?|realms?)\b")
 
 TAGS: list[Tag] = [
     # ---- mechanics: puzzle / hybrid-casual
@@ -82,7 +88,11 @@ TAGS: list[Tag] = [
     Tag("card_battler", "Card / Deckbuilder", "mechanic", r"deck[- ]?build|card battle|\bccg\b|\btcg\b|collectible card", True),
     Tag("rpg", "RPG", "mechanic", r"\brpg\b|role[- ]playing|\bheroes\b|dungeon", True),
     Tag("gacha", "Gacha / Hero Collector", "mechanic", r"gacha|summon (heroes|units)|collect heroes|hero collector", True),
-    Tag("strategy_4x", "Strategy / 4X", "mechanic", r"\b4x\b|conquer|alliance war|clash of|war strategy|empire builder", True),
+    # "conquer" alone matched "conquer jelly" (Candy Crush) and racing / sports blurbs; "4x" alone matched multipliers
+    # ("4x points", "4x speed"). Titles and short texts may say "Conquest"; descriptions need a war / 4X phrase.
+    Tag("strategy_4x", "Strategy / 4X", "mechanic",
+        rf"{_FOUR_X}|conquest|conqueror|{_CONQUER}|alliance war|clash of|war strategy|empire builder|grand strategy|real[- ]time strategy",
+        True, rf"{_FOUR_X}|{_CONQUER}|alliance war|war strategy|empire builder|grand strategy"),
     Tag("battle_royale", "Battle Royale", "mechanic", r"battle royale", True),
     Tag("shooter", "Shooter", "mechanic", r"shoot(er|ing)?\b|sniper|\bguns?\b|\bfps\b", False),
     Tag("fighting", "Fighting / Brawler", "mechanic", r"fighting|brawl|stickman fight|\bkombat\b", False),
@@ -115,7 +125,9 @@ TAGS: list[Tag] = [
     Tag("midcore", "Midcore (heuristic)", "business", r"(?!x)x"),
 ]
 TAG_BY_SLUG = {t.slug: t for t in TAGS}
-_COMPILED = [(t, re.compile(t.pattern, re.I)) for t in TAGS if t.kind != "business"]
+_COMPILED = [(t, re.compile(t.pattern, re.I),
+              re.compile(t.desc_pattern, re.I) if t.desc_pattern else (re.compile(t.pattern, re.I) if t.desc else None))
+             for t in TAGS if t.kind != "business"]
 CASUAL = {"organize", "hole", "sorting", "water_sort", "ball_sort", "merge", "match3", "tile_match", "screw_bolt", "bus_jam", "parking", "yarn",
           "block_puzzle", "arrow", "hexa", "stacking", "rope", "sand", "color_match", "coloring", "number_puzzle", "puzzle",
           "runner", "io", "clicker", "idle", "asmr", "physics_puzzle", "brain_teaser", "makeover", "cooking",
@@ -130,8 +142,8 @@ def tags_for(app: dict) -> list[tuple[str, str]]:
     )
     desc = (app.get("description") or "")[:1500]
     found: set[str] = set()
-    for tag, rx in _COMPILED:
-        if rx.search(strong) or (tag.desc and rx.search(desc)):
+    for tag, rx, desc_rx in _COMPILED:
+        if rx.search(strong) or (desc_rx is not None and desc_rx.search(desc)):
             found.add(tag.slug)
     if found & {"water_sort", "ball_sort"}:
         found.add("sorting")
@@ -156,7 +168,7 @@ def seed(c) -> None:
         c.execute(
             """INSERT INTO tags(slug, name, kind, patterns) VALUES (%s,%s,%s,%s)
                ON CONFLICT (slug) DO UPDATE SET name=EXCLUDED.name, kind=EXCLUDED.kind, patterns=EXCLUDED.patterns""",
-            (t.slug, t.name, t.kind, [t.pattern]),
+            (t.slug, t.name, t.kind, [t.pattern] + ([t.desc_pattern] if t.desc_pattern else [])),
         )
 
 

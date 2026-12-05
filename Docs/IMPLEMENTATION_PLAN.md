@@ -13,7 +13,8 @@ The plan started from the owner's brief ("Can we build our own AppBird.ai for â‚
 | 3. Web app | 32 routes: discover, search, app / studio / publisher pages, market, ads, X-Ray, AI, workspace, admin; light and dark themes; CSV / XLSX exports | all pages checked in Chrome |
 | 4. API, MCP, AI | REST API with roles, CSRF and API keys; MCP server with the 15 AppBird tool names + 14 more; headless Claude Code (subscription, no API billing) for ask, ideas, GDD, art style, tagging, digest | live-checked |
 | 5. X-Ray | Aqua extractor integration (upload, path, adb, APKPure), SDK categories, ad-account keys, Game DNA, Îµxodus import | real XAPK analysed |
-| 6. Quality and handoff | 114 offline + 5 live tests, page screenshot checker, docs, LaunchAgent installer, private repo | this repo |
+| 6. Quality and handoff | 118 offline + 5 live tests, page screenshot checker, docs, LaunchAgent installer, private repo | this repo |
+| 7. Finish (same day) | App Store preview videos from product pages with inline playback; pages load on demand (code splitting); worker keeps interval rhythm across restarts; studio counts after every collection job; stricter tag rules | done 2026-12-05 |
 
 ## Next
 
@@ -25,7 +26,5 @@ The plan started from the owner's brief ("Can we build our own AppBird.ai for â‚
    and the rising-app thresholds on real distributions.
 4. **Publisher coverage:** run X-Ray (APKPure) on the top 100 Android games of watched studios to add SDK and
    ad-account evidence; review weak links on the publisher pages.
-5. **App Store preview videos:** read them from the product page data (`apple_web`) for charted games.
-6. **Web bundle:** split ECharts and the heavier pages into lazy chunks.
-7. **Optional:** a switch to collect non-game apps; Ollama as a tested fallback; SSO proxy if the app is ever shared
+5. **Optional:** a switch to collect non-game apps; Ollama as a tested fallback; SSO proxy if the app is ever shared
    beyond the owner.

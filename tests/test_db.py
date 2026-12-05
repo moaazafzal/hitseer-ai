@@ -145,6 +145,19 @@ def test_apply_page_histogram_and_iap(clean):
     assert {"iap", "subscription"} <= set(a["offer_tags"])  # "VIP pass" reads as a subscription
 
 
+def test_apply_page_preview_videos(clean):
+    app_id, _ = ingest.upsert_app(ios_record())
+    vid = {"url": "https://apptrailers.itunes.apple.com/x/P1_default.m3u8", "poster": None, "device": "phone"}
+    ingest.apply_page(app_id, {"info": {}, "similar": [], "videos": [vid]})
+    assert db.q1("SELECT video_url, extra->'videos' AS v FROM apps WHERE id=%s", (app_id,)) == {"video_url": vid["url"], "v": [vid]}
+    ingest.apply_page(app_id, {"info": {}, "similar": []})               # no media shelf: unknown, keep
+    assert db.val("SELECT video_url FROM apps WHERE id=%s", (app_id,)) == vid["url"]
+    ingest.upsert_app(ios_record(version="1.0.3"))                         # Lookup has no videos: keeps it
+    assert db.val("SELECT video_url FROM apps WHERE id=%s", (app_id,)) == vid["url"]
+    ingest.apply_page(app_id, {"info": {}, "similar": [], "videos": []})   # shelf without video: removed
+    assert db.q1("SELECT video_url, extra->'videos' AS v FROM apps WHERE id=%s", (app_id,)) == {"video_url": None, "v": []}
+
+
 # ---------------------------------------------------------------------------------- effective tags
 def test_manual_tag_removal_survives_refresh(clean):
     app_id, _ = ingest.upsert_app(ios_record())

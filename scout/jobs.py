@@ -235,9 +235,10 @@ def apple_pages(limit: int = 90) -> dict:
     rows = db.q(
         """SELECT id, store_id, coalesce(extra->>'storefront','us') AS cc FROM apps
            WHERE platform='ios' AND status='active' AND is_game AND detail_fetched_at IS NOT NULL
-             AND (page_fetched_at IS NULL OR page_fetched_at < now() - interval '7 days')
+             AND (page_fetched_at IS NULL OR page_fetched_at < now() - interval '7 days'
+                  OR coalesce((extra->>'page_v')::int, 1) < %s)
              AND (priority <= 3 OR best_rank <= 50)
-           ORDER BY priority, best_rank NULLS LAST, page_fetched_at NULLS FIRST LIMIT %s""", (limit,))
+           ORDER BY priority, best_rank NULLS LAST, page_fetched_at NULLS FIRST LIMIT %s""", (apple.PAGE_PARSER_VERSION, limit))
     for r in rows:
         try:
             pg = apple.page(r["store_id"], r["cc"])

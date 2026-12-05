@@ -46,7 +46,7 @@ Code CLI (the owner's subscription) or Ollama. It runs on the owner's Mac, bound
 | `scout/ai/` | `provider.py` (headless Claude Code / Ollama, runs stored in `ai_runs`), `tasks.py` (ask, ideas, GDD, art style, AI tags, radar digest) |
 | `scout/xray.py` | X-Ray / Game DNA via the Aqua extractor, εxodus import, SDK categories |
 | `scout/tracking.py` | Track an app by URL/id, refresh one app, App Store search |
-| `web/src/` | React 19 + Vite + Tailwind 4 + ECharts 6. `main.tsx` routes, `components/ui.tsx` shared UI, `components/Chart.tsx`, `pages/*` |
+| `web/src/` | React 19 + Vite + Tailwind 4 + ECharts 6. `main.tsx` routes (pages lazy-loaded), `components/ui.tsx` shared UI, `components/Chart.tsx`, `components/Video.tsx` (preview player, hls.js on demand), `pages/*` |
 | `tests/` | pytest suite (offline + `live` marker), fixtures |
 | `scripts/` | `install-launchd.sh`, `screenshots.py` (Playwright page check) |
 
@@ -108,6 +108,12 @@ point `SCOUT_DATA_DIR` at a temporary folder so they never touch `data/admin-pas
 ## Gotchas
 
 - mcp SDK 2.x renamed FastMCP: use `from mcp.server.mcpserver import MCPServer`.
+- App Store product pages: when the parser learns a new field, bump `apple.PAGE_PARSER_VERSION`; `apple_pages`
+  then re-reads older pages (stored in `extra.page_v`) at its normal pace.
+- Preview videos are HLS (`.m3u8`). Chrome 158 says `canPlayType` "maybe" and then fails Apple's streams, so
+  `components/Video.tsx` uses hls.js whenever it is supported and native HLS only as a fallback (iPhone Safari).
+- Tag rules: a `Tag` may carry a stricter `desc_pattern` for descriptions (see `strategy_4x`). Measure a rule change
+  on the live data before shipping it (diff `tags_for` against `app_tag_sources`), then run `job tag_refresh`.
 - APScheduler interval triggers count from scheduler start. `worker.resume_times()` sets each interval job's
   first `next_run_time` from its last run in `job_runs`; keep that when changing the worker, or every restart
   delays the hourly / six-hourly collectors by a full interval.

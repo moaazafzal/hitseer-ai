@@ -17,7 +17,7 @@ where no free, permitted data source exists, the app says so instead of showing 
 | --- | --- |
 | Discover | Overview dashboard, Daily Radar (new games worth a look, optional AI digest), New Releases, Updates feed, Top Charts (App Store, 40 countries), Movers (rank moves and exact Google Play install gains), Showcase gallery |
 | Search | Global search box; App Search with 30+ filters (store, genre, mechanic and theme tags, offer tags, studio country, release and update windows, inactivity, installs, ratings, price, rank, SDK, engine, both-stores); CSV / Excel export |
-| Apps | One page per game: metrics, rating histogram, install and rank history charts, version and change timeline, reviews, similar games, ads, X-Ray, AI art-style brief, tag editing, watchlists |
+| Apps | One page per game: metrics, screenshots and App Store preview videos, rating histogram, install and rank history charts, version and change timeline, reviews, similar games, ads, X-Ray, AI art-style brief, tag editing, watchlists |
 | Studios | Studio explorer and pages, publisher hub (30 seeded hybrid/hyper-casual publishers, add more), hidden-publisher detection with the evidence shown, ownership transfers |
 | Market | Market Pulse (release volume, mechanic trends), Game Opportunity Engine, tags and genres, Steam explorer (new, top sellers, most played, SteamSpy owner ranges) |
 | Ads and tech | Ad library (AdScope import; Meta Ad Library with a token), X-Ray of Android builds (engine, Unity version, scripting backend, SDKs by category, ad account keys, permissions) and Game DNA, plus εxodus tracker lists with a token |
@@ -113,7 +113,7 @@ Add them to `.env`, then restart the worker and the server.
 ## Tests
 
 ```bash
-.venv/bin/python -m pytest                 # 114 offline tests; uses the aquascout_test database (dropped + recreated)
+.venv/bin/python -m pytest                 # 118 offline tests; uses the aquascout_test database (dropped + recreated)
 .venv/bin/python -m pytest -m live         # 5 live checks: one polite request per store
 .venv/bin/python scripts/screenshots.py OUT_DIR [--dark] [--pages /,/radar]   # every page, console + API errors
 ```

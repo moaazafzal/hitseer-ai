@@ -85,6 +85,15 @@ def test_apple_page_histogram_iap_similar(monkeypatch):
     assert p["similar"] == [{"store_id": "6700000009", "bundle_id": "com.example.other", "title": "Other Sort"}]
     assert p["more_by_developer"][0]["store_id"] == "6700000010"
     assert apple.iap_range(p["iap_items"]) == "1.99 - 19.99"
+    # App previews: HLS stream + poster filled from the artwork template; non-https URLs dropped
+    assert p["videos"] == [{"url": "https://apptrailers.itunes.apple.com/itunes-assets/Example/v4/00/P0000000001_default.m3u8",
+                            "poster": "https://is1-ssl.mzstatic.com/image/thumb/Example/v4/preview.png/400x867bb.jpg",
+                            "device": "phone"}]
+
+
+def test_apple_page_videos_unknown_without_media_shelf():
+    assert apple._videos({"information": {}}) is None
+    assert apple._videos({"product_media_phone_": {"items": [{"screenshot": {}}]}}) == []
 
 
 def test_apple_page_without_server_data_is_not_found(monkeypatch):

@@ -319,18 +319,23 @@ def mark_removed(app_id: int, source: str) -> None:
 
 
 def apply_page(app_id: int, page: dict) -> None:
-    """Merge App Store web-page extras (IAP list, histogram) into an iOS app."""
-    from .sources.apple import iap_range
+    """Merge App Store web-page extras (IAP list, histogram, preview videos) into an iOS app."""
+    from .sources.apple import PAGE_PARSER_VERSION, iap_range
 
+    videos = page.get("videos")  # None: the page had no media shelf, keep what we have
+    extra = {"page_info": page.get("info", {}), "similar": page.get("similar", [])[:20],
+             "more_by_developer": page.get("more_by_developer", [])[:20], "page_v": PAGE_PARSER_VERSION}
+    if videos is not None:
+        extra["videos"] = videos
     with db.tx() as c:
         c.execute(
             """UPDATE apps SET iap_items = coalesce(%s, iap_items), has_iap = coalesce(%s, has_iap),
                    iap_range = coalesce(%s, iap_range), histogram = coalesce(%s, histogram),
+                   video_url = CASE WHEN %s THEN %s ELSE video_url END,
                    page_fetched_at = now(), extra = extra || %s WHERE id=%s""",
             (db.j(page["iap_items"]) if page.get("iap_items") else None, page.get("has_iap"),
              iap_range(page.get("iap_items") or []), page.get("histogram"),
-             db.j({"page_info": page.get("info", {}), "similar": page.get("similar", [])[:20],
-                   "more_by_developer": page.get("more_by_developer", [])[:20]}), app_id),
+             videos is not None, videos[0]["url"] if videos else None, db.j(extra), app_id),
         )
         if page.get("histogram"):
             c.execute("UPDATE app_snapshots SET metrics = metrics || %s WHERE app_id=%s AND day=current_date",

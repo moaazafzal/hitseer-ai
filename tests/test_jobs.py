@@ -104,3 +104,22 @@ def test_interval_jobs_resume_their_cadence_after_a_restart():
     assert "radar" not in out and "alerts" not in out                 # cron job; never ran
     assert "apple_enrich" not in worker.resume_times(now, last, {"apple_enrich"})  # catch-up list wins
     assert worker.overdue_jobs(now, {name: now for name in JOBS}) == []
+
+
+def test_apple_pages_rereads_pages_from_an_older_parser(clean, monkeypatch):
+    # Pages read before the preview-video parser existed are fetched again once, then wait the normal 7 days.
+    from scout import jobs
+    app_id, _ = ingest.upsert_app(ios_record())
+    db.x("UPDATE apps SET page_fetched_at = now(), priority = 1 WHERE id=%s", (app_id,))
+    calls = []
+
+    def fake_page(store_id, country="us"):
+        calls.append(store_id)
+        return {"info": {}, "similar": [], "more_by_developer": [], "videos": []}
+
+    monkeypatch.setattr(jobs.apple, "page", fake_page)
+    jobs.apple_pages()
+    assert len(calls) == 1
+    assert db.val("SELECT (extra->>'page_v')::int FROM apps WHERE id=%s", (app_id,)) == jobs.apple.PAGE_PARSER_VERSION
+    jobs.apple_pages()
+    assert len(calls) == 1

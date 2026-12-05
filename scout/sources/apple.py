@@ -4,7 +4,7 @@
 - Legacy iTunes RSS (itunes.apple.com/{cc}/rss/...): top free / paid / grossing per genre (100 max),
   newest free / paid apps (~100 per storefront; genre filter ignored by Apple, we filter ourselves).
 - Customer reviews RSS: 50 newest reviews per page, 10 pages max.
-- App Store web page (robots.txt allows /{cc}/app/): IAP price list, rating histogram, similar apps,
+- App Store web page (robots.txt allows /{cc}/app/): IAP price list, rating histogram, preview videos, similar apps,
   "more by developer". Paced at one page per 2 s and only used for apps we care about.
 """
 from __future__ import annotations
@@ -197,6 +197,7 @@ def reviews(store_id: str, country: str = "us", page: int = 1) -> list[dict]:
 
 
 # ------------------------------------------------------------------------------------- web page
+PAGE_PARSER_VERSION = 2  # 2: preview videos. Pages read by an older parser are fetched again (apple_pages job).
 _SERVER_DATA = re.compile(r'<script type="application/json" id="serialized-server-data">(.*?)</script>', re.S)
 _PRICE = re.compile(r"[\d.,]+")
 
@@ -211,6 +212,35 @@ def _texts(items: Any) -> list[str]:
             if raw:
                 out.append(raw)
     return out
+
+
+def _artwork(a: dict | None, width: int = 400) -> str | None:
+    """Fill an App Store artwork template (https://.../{w}x{h}{c}.{f}) for one width, keeping the aspect ratio."""
+    a = a or {}
+    t, w, h = a.get("template"), a.get("width"), a.get("height")
+    if not (isinstance(t, str) and t.startswith("https://") and w and h):
+        return None
+    return (t.replace("{w}", str(width)).replace("{h}", str(round(width * h / w)))
+             .replace("{c}", a.get("crop") or "bb").replace("{f}", "jpg"))
+
+
+def _videos(sm: dict) -> list[dict] | None:
+    """App previews (HLS streams) from the phone / iPad media shelves. None when the page has no media shelf at all
+    (unknown), [] when it has screenshots but no preview video."""
+    shelves = [(k, sm[k]) for k in ("product_media_phone_", "product_media_pad_") if isinstance(sm.get(k), dict)]
+    if not shelves:
+        return None
+    out: list[dict] = []
+    seen: set[str] = set()
+    for key, shelf in shelves:
+        for it in shelf.get("items") or []:
+            v = it.get("video") if isinstance(it, dict) else None
+            url = v.get("videoUrl") if isinstance(v, dict) else None
+            if isinstance(url, str) and url.startswith("https://") and url not in seen:
+                seen.add(url)
+                out.append({"url": url, "poster": _artwork(v.get("preview")),
+                            "device": "phone" if key == "product_media_phone_" else "ipad"})
+    return out[:6]
 
 
 def page(store_id: str, country: str = "us") -> dict:
@@ -245,6 +275,7 @@ def page(store_id: str, country: str = "us") -> dict:
             {"store_id": x.get("adamId"), "bundle_id": x.get("bundleId"), "title": x.get("title")}
             for x in sm.get(key, {}).get("items", []) if isinstance(x, dict) and x.get("adamId")
         ]
+    res["videos"] = _videos(sm)
     recent = (sm.get("mostRecentVersion", {}).get("items") or [{}])[0]
     res["recent_version_notes"] = recent.get("text")
     res["has_iap"] = bool(res.get("iap_items")) or None

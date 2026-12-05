@@ -9,7 +9,7 @@ every feature's status is in [FEATURE_PARITY.md](FEATURE_PARITY.md).
 | --- | --- |
 | Web app | <http://127.0.0.1:8710>, user `admin`, password in `data/admin-password.txt` (change it in Settings) |
 | Processes | worker and server running in the background (nohup); LaunchAgents written, not installed yet (owner step) |
-| Tests | 114 offline passed, 5 live passed, all pages checked in Chrome (light; dark spot-checked) |
+| Tests | 118 offline passed, 5 live passed, all pages checked in Chrome (light; dark spot-checked) |
 | Repo | github.com/moaazafzal/aqua-scout (private) |
 
 ## Data after the first collection day
@@ -24,7 +24,7 @@ every feature's status is in [FEATURE_PARITY.md](FEATURE_PARITY.md).
 | App Store reviews | 12,416 |
 | Ad creatives | 1,318 from AdScope (410 linked to tracked games) |
 | Change events | 17,057 (first seen, new releases; updates and transfers start once apps are seen twice) |
-| Database | 182 MB; first nightly backup taken; 22 GB disk free |
+| Database | first nightly backup taken; see Data health for the current size |
 
 ## Log
 
@@ -57,6 +57,11 @@ every feature's status is in [FEATURE_PARITY.md](FEATURE_PARITY.md).
   whole interval after each restart (Play discovery last ran 17:27, next would have been 19:13). Interval jobs now
   resume one interval after their last run. Verified live: run 57 of App Store enrichment (US-first fix) moved 1,980
   apps to the US storefront, updated 3,000 and created 0 rename or price events.
+- Finished the last buildable items: App Store preview videos (parsed from the product pages the worker already
+  reads, no extra requests; played inline in the app page gallery, muted at start, hls.js loaded only on play;
+  pages read before the parser change are fetched again once by the paced job); the web app loads pages on demand
+  (core bundle 409 kB instead of 1 MB). Fixed the 4X strategy rule ("conquer jelly" tagged Candy Crush as strategy
+  and midcore; 531 wrong tags removed, 17 real strategy games added).
 - Added: εxodus tracker import job (needs a free token), promo video links on app pages, apkeep check in `doctor`,
   `.env.example`, LaunchAgent installer, test suite, docs.
 

@@ -15,7 +15,7 @@ showing invented data.
 | Playable ads | No network publishes playable ads; AdScope stores video and image creatives only | — |
 | AppLovin, Mintegral, Unity, ironSource, Moloco, TikTok ad libraries | Not public (TikTok's API is for approved researchers) | AdScope import, Meta Ad Library with a token |
 | iOS X-Ray | App Store binaries are FairPlay-encrypted | Android X-Ray of the same game when it exists |
-| App Store preview videos | The Lookup API does not return them | Google Play (YouTube) and Steam promo videos |
+| App Store preview videos for every game | The Lookup API does not return them; they come from product pages, which are fetched only for watched and top-50 charting games (90 pages per 45 minutes) | Preview videos for those games; Google Play (YouTube) and Steam promo videos |
 | Studio country for App Store-only studios | Apple publishes no seller address | Country from the Play address when the studio is on both stores, or set by hand |
 
 ## Coverage and history
@@ -48,6 +48,8 @@ showing invented data.
 - **Rule tags are keyword-based.** They read titles, subtitles, store tags and specific description phrases; AI
   tagging fills in 40 games a day; manual edits win. Keywords can still misfire on story text (Subway Surfers'
   short description mentions "his dog", so it carries the Animals theme); remove such tags by hand on the app page.
+  Broad words are kept out of description rules: "conquer jelly" made Candy Crush a 4X strategy game until the rule
+  was limited to war / 4X phrases (531 wrong strategy tags removed on 2026-12-05).
 - **AdScope previews expire.** Facebook CDN preview links are signed and expire; the ad card shows a placeholder and
   the landing page link instead.
 - **SteamSpy owner counts are estimates** and are labelled as such.
@@ -65,5 +67,6 @@ showing invented data.
   unavailable with the reason; nothing else is affected. Ollama is supported but has not been tested here.
 - **Tokens not tested live yet:** Meta Ad Library, εxodus and the Steam catalog key are implemented and tested
   against saved responses; they get their first live run once a token is added.
-- **Web bundle size.** The UI is one 1 MB JavaScript bundle (ECharts included); fine locally, worth code-splitting
-  before serving it over a network.
+- **Web bundle size.** Pages load on first visit: a 409 kB core (129 kB gzipped), ECharts (537 kB) only with charts,
+  hls.js (578 kB) only when a preview video is played. The server does not gzip; add compression before serving the
+  app over a network.

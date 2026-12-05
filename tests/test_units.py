@@ -57,6 +57,16 @@ def test_brain_teaser_ignores_character_names():
     assert "brain_teaser" in _tags(title="Brain Out", summary="Solve tricky puzzles")
 
 
+def test_strategy_tag_needs_war_phrases_in_descriptions():
+    candy = "Match candies, conquer jelly, toffees and jam. Glowing bonus creatures are worth 4x points."
+    found = _tags(title="Candy Crush Saga", genre="Puzzle", description=candy, has_ads=False, has_iap=True)
+    assert "strategy_4x" not in found and "midcore" not in found
+    assert "strategy_4x" not in _tags(title="Turbo Racer", summary="Conquer the tracks at 4x speed!")
+    assert "strategy_4x" in _tags(title="Hexarch", description="Hexarch is a complete 4X strategy game for iPhone.")
+    assert "strategy_4x" in _tags(title="Age of Lords", description="Build cities and conquer the world with friends.")
+    assert "strategy_4x" in _tags(title="Million Lords: World Conquest")
+
+
 def test_business_heuristics():
     assert "hybrid_casual" in _tags(title="Hexa Sort", has_ads=True, has_iap=True, is_game=True)
     assert "hyper_casual" in _tags(title="Hexa Sort", has_ads=True, has_iap=False, is_game=True)

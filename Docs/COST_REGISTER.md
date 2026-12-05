@@ -7,7 +7,7 @@ Target: €0 a month in new spending. Status 2026-12-05: **€0**. No card is us
 | Hosting | €0 | Runs on the owner's Mac (127.0.0.1) |
 | Database | €0 | PostgreSQL 17 (Homebrew, open source) |
 | Backend | €0 | Python, FastAPI, psycopg, APScheduler, httpx, openpyxl, mcp SDK, google-play-scraper (page parser only) |
-| Frontend | €0 | React, Vite, Tailwind, ECharts, TanStack Query, marked, DOMPurify |
+| Frontend | €0 | React, Vite, Tailwind, ECharts, TanStack Query, marked, DOMPurify, hls.js (Apache-2.0, preview videos) |
 | App Store data | €0 | iTunes Search / Lookup API, legacy RSS, public product pages |
 | Google Play data | €0 | Public listing and list pages allowed by robots.txt |
 | Steam data | €0 | Store API, Web API (free key optional), SteamSpy |

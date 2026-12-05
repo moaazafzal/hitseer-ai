@@ -1,4 +1,4 @@
-import { StrictMode, useEffect, useState } from "react";
+import { type ComponentType, StrictMode, Suspense, lazy, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { BrowserRouter, Route, Routes } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -7,16 +7,54 @@ import { api, setCsrf } from "./api";
 import { Shell } from "./components/Shell";
 import { Spinner } from "./components/ui";
 import { Login } from "./pages/Login";
-import { Overview } from "./pages/Overview";
-import { Charts, Movers, NewReleases, Radar, Showcase, Updates } from "./pages/Discover";
-import { AppSearch, Compare } from "./pages/Search";
-import { AppByKey, AppDetail } from "./pages/AppDetail";
-import { PublisherDetail, Publishers, StudioDetail, Studios, Transfers } from "./pages/Studios";
-import { Opportunities, Pulse, Steam, Tags } from "./pages/Market";
-import { Ads, XRay, XRayDetail } from "./pages/AdsXray";
-import { IdeaDetail, Ideas, Playground } from "./pages/AI";
-import { Alerts, ListDetail, Lists, Saved } from "./pages/Workspace";
-import { Health, Settings } from "./pages/Admin";
+
+// Pages load on first visit (one chunk per page file; ECharts and hls.js become shared chunks), so the first screen
+// does not download every page.
+function page<M, K extends keyof M>(load: () => Promise<M>, name: K) {
+  return lazy(() => load().then((m) => ({ default: m[name] as ComponentType<any> })));
+}
+const overview = () => import("./pages/Overview");
+const discover = () => import("./pages/Discover");
+const search = () => import("./pages/Search");
+const appDetail = () => import("./pages/AppDetail");
+const studios = () => import("./pages/Studios");
+const market = () => import("./pages/Market");
+const adsXray = () => import("./pages/AdsXray");
+const ai = () => import("./pages/AI");
+const workspace = () => import("./pages/Workspace");
+const admin = () => import("./pages/Admin");
+const Overview = page(overview, "Overview");
+const Radar = page(discover, "Radar");
+const NewReleases = page(discover, "NewReleases");
+const Updates = page(discover, "Updates");
+const Charts = page(discover, "Charts");
+const Movers = page(discover, "Movers");
+const Showcase = page(discover, "Showcase");
+const AppSearch = page(search, "AppSearch");
+const Compare = page(search, "Compare");
+const AppDetail = page(appDetail, "AppDetail");
+const AppByKey = page(appDetail, "AppByKey");
+const Studios = page(studios, "Studios");
+const StudioDetail = page(studios, "StudioDetail");
+const Publishers = page(studios, "Publishers");
+const PublisherDetail = page(studios, "PublisherDetail");
+const Transfers = page(studios, "Transfers");
+const Pulse = page(market, "Pulse");
+const Opportunities = page(market, "Opportunities");
+const Tags = page(market, "Tags");
+const Steam = page(market, "Steam");
+const Ads = page(adsXray, "Ads");
+const XRay = page(adsXray, "XRay");
+const XRayDetail = page(adsXray, "XRayDetail");
+const Playground = page(ai, "Playground");
+const Ideas = page(ai, "Ideas");
+const IdeaDetail = page(ai, "IdeaDetail");
+const Lists = page(workspace, "Lists");
+const ListDetail = page(workspace, "ListDetail");
+const Saved = page(workspace, "Saved");
+const Alerts = page(workspace, "Alerts");
+const Health = page(admin, "Health");
+const Settings = page(admin, "Settings");
 
 const qc = new QueryClient({ defaultOptions: { queries: { staleTime: 60_000, retry: 1, refetchOnWindowFocus: false } } });
 
@@ -37,6 +75,7 @@ function App() {
   if (!user) return <Login onLogin={(u) => { setCsrf(u.csrf); setUser(u); }} />;
   return (
     <Shell user={user}>
+      <Suspense fallback={<Spinner />}>
       <Routes>
         <Route path="/" element={<Overview />} />
         <Route path="/radar" element={<Radar />} />
@@ -72,6 +111,7 @@ function App() {
         <Route path="/settings" element={<Settings user={user} />} />
         <Route path="*" element={<NotFound />} />
       </Routes>
+      </Suspense>
     </Shell>
   );
 }
