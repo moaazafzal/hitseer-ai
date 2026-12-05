@@ -5,9 +5,11 @@ import argparse
 import json
 import sys
 
+from .config import BRAND
+
 
 def main(argv: list[str] | None = None) -> int:
-    ap = argparse.ArgumentParser(prog="scout", description="Hitvane command line")
+    ap = argparse.ArgumentParser(prog="scout", description=f"{BRAND} command line")
     sub = ap.add_subparsers(dest="cmd", required=True)
     sub.add_parser("init", help="create database, run migrations, seed tags/publishers, create admin")
     w = sub.add_parser("worker", help="run the scheduler (all jobs)")

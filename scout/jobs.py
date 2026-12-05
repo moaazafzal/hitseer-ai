@@ -764,6 +764,14 @@ def maintenance() -> dict:
     return {"snapshots_thinned": thinned, "job_runs_pruned": old_runs}
 
 
+@job("remote_publish", {"trigger": "interval", "minutes": 2},
+     "Remote access: publishes the Cloudflare tunnel address to the Firebase launcher page when it changes "
+     "(only with SCOUT_REMOTE_ENABLED=true).", group="system", stale_after_h=1)
+def remote_publish(force: bool = False) -> dict:
+    from . import remote
+    return remote.publish(force)
+
+
 @job("backup", {"trigger": "cron", "hour": 1, "minute": 30}, "pg_dump (custom format) into data/backups, keeps the newest 5.", group="system")
 def backup() -> dict:
     pg_dump = shutil.which("pg_dump") or "/opt/homebrew/bin/pg_dump"

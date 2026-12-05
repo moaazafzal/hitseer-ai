@@ -2,6 +2,7 @@ import { useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { Chart, pivot } from "../components/Chart";
 import { AppTable, Badge, Card, Empty, ErrorBox, Icon, Input, Notice, Page, Select, Spinner, Tabs, Tag, fmtDateTime, fmtInt, tagLabel, useApi } from "../components/ui";
+import { BRAND } from "../brand";
 
 // ------------------------------------------------------------------------ Market pulse
 function Bars({ rows, label, value, to }: { rows: any[]; label: string; value: string; to?: (r: any) => string }) {
@@ -118,7 +119,7 @@ export function Tags() {
   if (q.error) return <Page title="Tags & Genres"><ErrorBox error={q.error} /></Page>;
   const tags = (q.data.tags as any[]).filter((t) => (tab === "all" || t.kind === tab) && (!filter || t.name.toLowerCase().includes(filter.toLowerCase()) || t.slug.includes(filter.toLowerCase())));
   return (
-    <Page title="Tags & Genres" subtitle="Hitvane's gameplay tags (rules + AI + your edits), store genres and Google Play store tags, with game counts.">
+    <Page title="Tags & Genres" subtitle={`${BRAND}'s gameplay tags (rules + AI + your edits), store genres and Google Play store tags, with game counts.`}>
       <Tabs tabs={[["mechanic", "Mechanics"], ["theme", "Themes"], ["business", "Business"], ["genres", "Store genres"], ["store", "Play store tags"]]} value={tab} onChange={setTab} />
       {["mechanic", "theme", "business"].includes(tab) && (
         <Card actions={<Input placeholder="Filter tags" value={filter} onChange={(e) => setFilter(e.target.value)} />}>

@@ -1,9 +1,11 @@
 #!/bin/bash
-# Run the Hitvane worker and web server as macOS LaunchAgents: start at login, restart after a crash.
+# Run the Hitvane worker and web server as macOS LaunchAgents: start at login, restart after a crash. With
+# SCOUT_REMOTE_ENABLED=true in .env a third agent keeps the Cloudflare tunnel up (Docs/REMOTE_ACCESS.md).
 #
-#   scripts/install-launchd.sh install     write + load both agents (stops nothing else; stop manual runs first)
-#   scripts/install-launchd.sh uninstall   unload + remove both agents
-#   scripts/install-launchd.sh restart     restart both (after code or .env changes)
+#   scripts/install-launchd.sh install     write + load the agents (stops nothing else; stop manual runs first,
+#                                          including scripts/remote.sh stop)
+#   scripts/install-launchd.sh uninstall   unload + remove them
+#   scripts/install-launchd.sh restart     restart them (after code or .env changes)
 #   scripts/install-launchd.sh status      show state + last log lines
 #
 # macOS privacy (TCC) blocks processes that launchd starts directly from reading ~/Desktop. When `uv` is
@@ -17,14 +19,30 @@ UV="${SCOUT_UV:-$(command -v uv 2>/dev/null || echo "$HOME/.local/bin/uv")}"
 AGENTS="$HOME/Library/LaunchAgents"
 LOGS="$ROOT/data/logs"
 DOMAIN="gui/$(id -u)"
+CLOUDFLARED="${SCOUT_CLOUDFLARED:-$(command -v cloudflared 2>/dev/null || echo /opt/homebrew/bin/cloudflared)}"
 NAMES=(worker server)
+# Same settings as the app (scout/config.py reads .env).
+if [ -x "$PY" ]; then
+  read -r REMOTE METRICS HOST PORT < <(cd "$ROOT" && "$PY" -c \
+    "from scout import config; print(str(config.REMOTE_ENABLED).lower(), config.TUNNEL_METRICS, config.HOST, config.PORT)")
+  if [ "$REMOTE" = "true" ]; then NAMES+=(tunnel); fi
+fi
 
 label() { echo "com.hitvane.$1"; }
 plist() { echo "$AGENTS/$(label "$1").plist"; }
 
 write_plist() {
   local name="$1" args
-  if [ -x "$UV" ]; then
+  if [ "$name" = "tunnel" ]; then
+    # cloudflared needs no access to ~/Desktop, so it runs directly.
+    args="        <string>$CLOUDFLARED</string>
+        <string>tunnel</string>
+        <string>--no-autoupdate</string>
+        <string>--metrics</string>
+        <string>$METRICS</string>
+        <string>--url</string>
+        <string>http://$HOST:$PORT</string>"
+  elif [ -x "$UV" ]; then
     args="        <string>$UV</string>
         <string>run</string>
         <string>--no-project</string>
@@ -85,7 +103,7 @@ case "${1:-status}" in
     done
     ;;
   uninstall)
-    for n in "${NAMES[@]}"; do
+    for n in worker server tunnel; do
       launchctl bootout "$DOMAIN/$(label "$n")" 2>/dev/null || true
       rm -f "$(plist "$n")"
       echo "removed $(label "$n")"

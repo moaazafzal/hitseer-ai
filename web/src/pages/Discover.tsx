@@ -203,7 +203,7 @@ export function Charts() {
         </div>
       </Card>
       {platform === "android" ? (
-        <Card><Empty title="Google Play top charts are not available" note="Google exposes Play charts only through an internal endpoint that its robots.txt disallows, so Hitvane does not read them. Use Movers → Android install gains: exact daily install-counter growth for every tracked game.">
+        <Card><Empty title="Google Play top charts are not available" note="Google exposes Play charts only through an internal endpoint that its robots.txt disallows, so this app does not read them. Use Movers → Android install gains: exact daily install-counter growth for every tracked game.">
           <Link to="/movers?tab=installs" className="link">Open Android install gains →</Link></Empty></Card>
       ) : (
         <Card title={q.data?.run ? `${label(chart)} · ${country.toUpperCase()}${platform === "ios" ? ` · ${genres[category] || category}` : ""}` : undefined}
@@ -285,7 +285,7 @@ export function Movers() {
       ) : (
         <Card title="Biggest exact install gains (Google Play)" actions={<><Select value={days === "1" ? "7" : days} onChange={(v) => set({ days: v })} options={[["3", "3 days"], ["7", "7 days"], ["14", "14 days"], ["30", "30 days"]]} /><ExportLinks path={`/api/charts/installs?days=${days === "1" ? 7 : days}`} /></>}>
           {inst.isLoading ? <Spinner /> : inst.error ? <ErrorBox error={inst.error} /> : <AppTable items={inst.data.items} cols={["gain", "installs", "genre", "tags", "released"]}
-            empty={<Empty title="Needs at least two days of install snapshots" note="Google Play shows an exact install counter on each store page. Hitvane stores it daily; gains appear from the second day." />} />}
+            empty={<Empty title="Needs at least two days of install snapshots" note="Google Play shows an exact install counter on each store page. This app stores it daily; gains appear from the second day." />} />}
         </Card>
       )}
     </Page>

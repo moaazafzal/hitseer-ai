@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="robots" content="noindex, nofollow" />
+  <title>{{BRAND}}</title>
+  <style>
+    :root { --bg: #f5f6f8; --surface: #fff; --ink: #1d1f23; --ink2: #5f6670; --line: #e3e6ea; --accent: #1f7ae0; }
+    @media (prefers-color-scheme: dark) {
+      :root { --bg: #111317; --surface: #1a1d22; --ink: #e9ebee; --ink2: #9aa1ab; --line: #2a2e35; --accent: #4c9bf0; }
+    }
+    * { box-sizing: border-box; }
+    html, body { height: 100%; margin: 0; }
+    body { display: grid; place-items: center; padding: 24px; background: var(--bg); color: var(--ink);
+           font: 14px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
+    .card { width: 100%; max-width: 420px; background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 24px; }
+    .brand { display: flex; align-items: center; gap: 10px; font-weight: 600; font-size: 18px; margin-bottom: 12px; }
+    .dot { width: 28px; height: 28px; border-radius: 50%; background: var(--accent); display: grid; place-items: center; }
+    .dot::after { content: ""; width: 12px; height: 12px; border-radius: 50%; background: #fff; }
+    p { margin: 8px 0; color: var(--ink2); }
+    .status { color: var(--ink); }
+    button { margin-top: 12px; font: inherit; font-weight: 600; color: #fff; background: var(--accent); border: 0;
+             border-radius: 8px; padding: 8px 14px; cursor: pointer; }
+    button[hidden] { display: none; }
+    .spin { display: inline-block; width: 12px; height: 12px; margin-right: 6px; vertical-align: -1px; border-radius: 50%;
+            border: 2px solid var(--line); border-top-color: var(--accent); animation: r 0.8s linear infinite; }
+    @keyframes r { to { transform: rotate(360deg); } }
+    small { color: var(--ink2); }
+  </style>
+</head>
+<body>
+  <main class="card">
+    <div class="brand"><span class="dot" aria-hidden="true"></span>{{BRAND}}</div>
+    <p class="status" id="status"><span class="spin" aria-hidden="true"></span>Connecting to the studio Mac…</p>
+    <p id="detail" hidden></p>
+    <button id="retry" type="button" hidden>Try again</button>
+    <p><small>Private tool. Sign-in required.</small></p>
+  </main>
+  <script>
+    // The app runs on the studio Mac and is reached through a Cloudflare tunnel whose address changes when the
+    // tunnel restarts. The Mac publishes the current address in endpoint.json; this page checks that the Mac
+    // answers and then forwards the visitor, keeping the path (deep links work).
+    const statusEl = document.getElementById("status");
+    const detailEl = document.getElementById("detail");
+    const retryEl = document.getElementById("retry");
+    let timer = null;
+
+    function show(status, detail, canRetry) {
+      statusEl.textContent = status;
+      detailEl.hidden = !detail;
+      detailEl.textContent = detail || "";
+      retryEl.hidden = !canRetry;
+    }
+
+    async function withTimeout(url, ms) {
+      const ctl = new AbortController();
+      const t = setTimeout(() => ctl.abort(), ms);
+      try { return await fetch(url, { cache: "no-store", signal: ctl.signal }); } finally { clearTimeout(t); }
+    }
+
+    async function go() {
+      clearTimeout(timer);
+      statusEl.innerHTML = '<span class="spin" aria-hidden="true"></span>Connecting to the studio Mac…';
+      detailEl.hidden = true;
+      retryEl.hidden = true;
+      let endpoint;
+      try {
+        endpoint = await (await withTimeout("/endpoint.json?t=" + Date.now(), 8000)).json();
+      } catch (e) {
+        show("Not set up yet.", "The Mac has not published its address yet.", true);
+        return;
+      }
+      let url;
+      try {
+        url = new URL(endpoint.url);
+        if (url.protocol !== "https:") throw new Error("not https");
+      } catch (e) {
+        show("Not set up yet.", "The published address is not valid.", true);
+        return;
+      }
+      try {
+        const r = await withTimeout(url.origin + "/api/healthz", 10000);
+        const body = await r.json();
+        if (!r.ok || body.ok !== true) throw new Error("not ok");
+        location.replace(url.origin + location.pathname + location.search + location.hash);
+      } catch (e) {
+        const since = endpoint.published_at ? new Date(endpoint.published_at).toLocaleString() : "unknown";
+        show("The studio Mac is offline or asleep.",
+             "Data collection pauses too and catches up when the Mac wakes. Address published " + since +
+             ". Trying again every 30 seconds.", true);
+        timer = setTimeout(go, 30000);
+      }
+    }
+
+    retryEl.addEventListener("click", go);
+    go();
+  </script>
+</body>
+</html>

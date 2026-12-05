@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import DOMPurify from "dompurify";
 import { marked } from "marked";
 import { api } from "../api";
+import { BRAND } from "../brand";
 
 // ------------------------------------------------------------------ formatting
 export const fmtInt = (n: any) => (n === null || n === undefined || n === "" ? "–" : Number(n).toLocaleString("en-US"));
@@ -43,7 +44,7 @@ export function Card({ title, actions, children, className = "", pad = true }: {
 }
 
 export function Page({ title, subtitle, actions, children }: { title: ReactNode; subtitle?: ReactNode; actions?: ReactNode; children: ReactNode }) {
-  useEffect(() => { if (typeof title === "string") document.title = `${title} · Hitvane`; }, [title]);
+  useEffect(() => { if (typeof title === "string") document.title = `${title} · ${BRAND}`; }, [title]);
   return (
     <div className="p-5 max-w-[1500px] mx-auto space-y-4">
       <div className="flex flex-wrap items-end justify-between gap-3">

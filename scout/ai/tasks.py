@@ -70,7 +70,7 @@ def _dump(x: Any) -> str:
 
 # ------------------------------------------------------------------------------------------ playground
 def ask(question: str, user_id: int | None = None) -> dict:
-    system = ("Answer the user's question about the game market with the Hitvane tools (mcp__scout__*). "
+    system = (f"Answer the user's question about the game market with the {config.BRAND} tools (mcp__scout__*). "
               "Look the data up; do not answer from memory when the database can answer. Keep it short: a direct "
               "answer, then a compact markdown table or list when it helps, then one line on data limits if any. "
               "Refer to games as 'Title (id 123)'.")
@@ -137,7 +137,7 @@ def gdd(idea_id: int, user_id: int | None = None) -> dict:
     if not idea:
         raise ValueError("idea not found")
     prompt = (
-        "Write a game design document (markdown) for this idea. Use the Hitvane tools to look at the referenced "
+        f"Write a game design document (markdown) for this idea. Use the {config.BRAND} tools to look at the referenced "
         "apps (get_app, app_timeline, app_reviews, similar_apps) and ground the market section, monetisation and KPI "
         "targets in what you find. The design must stay original (no copied names, characters, levels or art).\n"
         "Sections: 1 Overview (one-liner, pillars), 2 Market evidence (cite app ids), 3 Core loop, 4 Mechanics and rules, "

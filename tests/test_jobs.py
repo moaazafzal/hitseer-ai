@@ -1,6 +1,7 @@
 """Scheduler wiring and the offline analysis jobs (no network)."""
 from __future__ import annotations
 
+import shutil
 from datetime import date, timedelta
 
 from apscheduler.schedulers.background import BackgroundScheduler
@@ -131,6 +132,8 @@ def test_xray_auto_queues_big_android_games_once(clean, monkeypatch):
     ingest.upsert_app(android_record(store_id="com.example.small", title="Small Game", installs_exact=5000))
     monkeypatch.setattr(xray, "extractor_ready", lambda: True)
     monkeypatch.setattr(jobs.shutil, "which", lambda name: "/opt/homebrew/bin/apkeep")
+    plenty = shutil.disk_usage("/")._replace(free=500 * 10**9)  # the disk guard reads the real disk otherwise
+    monkeypatch.setattr(jobs.shutil, "disk_usage", lambda path: plenty)
     assert jobs.xray_auto(limit=1) == {"queued": 1}
     first = db.q1("SELECT package, input_source, mode FROM xray_reports")
     assert first["input_source"] == "apkpure" and first["mode"] == "xray"

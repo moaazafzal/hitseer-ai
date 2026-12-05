@@ -86,7 +86,7 @@ def _deliver(rule: dict, title: str, body: str, link: str, payload: dict) -> Non
             delivery["webhook"] = f"error: {e}"
     if "macos" in (rule["channels"] or []) and config.MACOS_NOTIFICATIONS:
         try:
-            script = f"display notification {json.dumps(body[:200])} with title {json.dumps('Hitvane')} subtitle {json.dumps(title[:120])}"
+            script = f"display notification {json.dumps(body[:200])} with title {json.dumps(config.BRAND)} subtitle {json.dumps(title[:120])}"
             subprocess.run(["osascript", "-e", script], timeout=10, check=False, capture_output=True)
             delivery["macos"] = "sent"
         except (OSError, subprocess.SubprocessError) as e:

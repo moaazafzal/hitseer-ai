@@ -39,10 +39,66 @@ async def _lifespan(_app: FastAPI):
     yield
 
 
-app = FastAPI(title="Hitvane API", version="1.0.0", docs_url="/api/docs", redoc_url=None, openapi_url="/api/openapi.json",
+app = FastAPI(title=f"{config.BRAND} API", version="1.0.0", docs_url="/api/docs", redoc_url=None, openapi_url="/api/openapi.json",
               lifespan=_lifespan)
 app.add_middleware(SessionMiddleware, secret_key=config.secret_key(), session_cookie="scout_session",
                    max_age=14 * 24 * 3600, same_site="lax", https_only=False)
+
+# ------------------------------------------------------------------------------------------ remote access
+# The server only listens on 127.0.0.1. Remote visitors arrive through the Cloudflare tunnel (see
+# Docs/REMOTE_ACCESS.md), which adds Cloudflare's headers and overwrites any the visitor sent.
+LOCAL_ONLY_PATHS = {"/api/docs", "/api/docs/oauth2-redirect", "/api/openapi.json"}
+SECURITY_HEADERS = [(b"x-content-type-options", b"nosniff"), (b"x-frame-options", b"DENY"),
+                    (b"referrer-policy", b"no-referrer"), (b"content-security-policy", b"frame-ancestors 'none'"),
+                    (b"x-robots-tag", b"noindex, nofollow")]
+
+
+def _is_remote_headers(h: dict[str, str]) -> bool:
+    return "cf-connecting-ip" in h or "cf-ray" in h
+
+
+def is_remote(request: Request) -> bool:
+    return _is_remote_headers(request.headers)
+
+
+def client_ip(request: Request) -> str:
+    if is_remote(request):
+        return request.headers.get("cf-connecting-ip") or "remote"
+    return request.client.host if request.client else "?"
+
+
+class EdgeMiddleware:
+    """Security headers on every response. Over HTTPS (the tunnel) cookies get `Secure` and HSTS is sent. The API
+    docs stay local-only."""
+
+    def __init__(self, inner):
+        self.inner = inner
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http":
+            return await self.inner(scope, receive, send)
+        h = {k.decode("latin-1").lower(): v.decode("latin-1") for k, v in scope.get("headers", [])}
+        https = h.get("x-forwarded-proto") == "https" or '"scheme":"https"' in h.get("cf-visitor", "").replace(" ", "")
+        if _is_remote_headers(h) and scope["path"] in LOCAL_ONLY_PATHS:
+            return await JSONResponse({"detail": "Not Found"}, status_code=404)(scope, receive, send)
+
+        async def send_wrapper(message):
+            if message["type"] == "http.response.start":
+                headers = []
+                for k, v in message.get("headers", []):
+                    if https and k.lower() == b"set-cookie" and b"secure" not in v.lower():
+                        v = v + b"; Secure"
+                    headers.append((k, v))
+                headers += SECURITY_HEADERS
+                if https:
+                    headers.append((b"strict-transport-security", b"max-age=31536000"))
+                message = {**message, "headers": headers}
+            await send(message)
+
+        await self.inner(scope, receive, send_wrapper)
+
+
+app.add_middleware(EdgeMiddleware)
 
 
 # ------------------------------------------------------------------------------------------ JSON
@@ -66,6 +122,9 @@ def ok(data: Any) -> JSONResponse:
 
 # ------------------------------------------------------------------------------------------ auth
 _fails: dict[str, list[float]] = defaultdict(list)
+LOGIN_WINDOW_S = 300
+LOGIN_MAX_PER_VISITOR = 8   # failed logins per visitor (IP) per window
+LOGIN_MAX_REMOTE = 40       # all remote visitors together: a distributed guess stays slow
 
 
 def current_user(request: Request) -> dict:
@@ -107,14 +166,17 @@ class Login(BaseModel):
 
 @app.post("/api/auth/login")
 def login(body: Login, request: Request):
-    ip = request.client.host if request.client else "?"
+    # Behind the tunnel every request comes from 127.0.0.1, so visitors are told apart by Cloudflare's client IP.
     now = time.time()
-    _fails[ip] = [t for t in _fails[ip] if now - t < 300]
-    if len(_fails[ip]) >= 8:
+    keys = [f"ip:{client_ip(request)}"] + (["remote:all"] if is_remote(request) else [])
+    for k in keys:
+        _fails[k] = [t for t in _fails[k] if now - t < LOGIN_WINDOW_S]
+    if len(_fails[keys[0]]) >= LOGIN_MAX_PER_VISITOR or (len(keys) > 1 and len(_fails[keys[1]]) >= LOGIN_MAX_REMOTE):
         raise HTTPException(429, "too many failed logins; wait 5 minutes")
     u = auth.authenticate(body.username, body.password)
     if not u:
-        _fails[ip].append(now)
+        for k in keys:
+            _fails[k].append(now)
         raise HTTPException(401, "wrong username or password")
     request.session.clear()
     request.session.update({"uid": u["id"], "csrf": secrets.token_urlsafe(24)})
@@ -540,10 +602,14 @@ def xray_get(report_id: int, user: dict = Depends(viewer)):
 
 
 @app.post("/api/xray")
-def xray_new(target: str = Form(""), source: str = Form("path"), dna: bool = Form(False),
+def xray_new(request: Request, target: str = Form(""), source: str = Form("path"), dna: bool = Form(False),
              file: UploadFile | None = File(None), user: dict = Depends(member)):
     from .. import xray
-    if file is not None and file.filename:
+    uploading = file is not None and bool(file.filename)
+    if is_remote(request) and not uploading and source in ("path", "adb"):
+        raise HTTPException(403, "files on the Mac and the phone (adb) can only be used on the Mac itself; "
+                                 "upload the build or download it from APKPure")
+    if uploading:
         if shutil.disk_usage(config.XRAY_DIR).free / 1e9 < config.DISK_MIN_FREE_GB + 2:
             raise HTTPException(507, "disk guard: not enough free space for an upload")
         ext = Path(file.filename).suffix.lower()
@@ -930,8 +996,15 @@ def sources(user: dict = Depends(viewer)):
 
 
 @app.get("/api/healthz")
-def healthz():
-    return {"ok": True}
+def healthz(request: Request):
+    """Liveness for the Firebase launcher page, which checks the tunnel before it sends a visitor there."""
+    resp = JSONResponse({"ok": True})
+    origin = request.headers.get("origin")
+    if origin and origin in config.REMOTE_ORIGINS:
+        resp.headers["access-control-allow-origin"] = origin
+        resp.headers["vary"] = "Origin"
+    resp.headers["cache-control"] = "no-store"
+    return resp
 
 
 # ------------------------------------------------------------------------------------------ SPA

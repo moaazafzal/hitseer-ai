@@ -4,6 +4,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { api } from "../api";
 import { Badge, Button, Card, Empty, ErrorBox, Icon, Input, KV, Notice, Page, Pager, PlatformBadge, Select, Spinner, Tabs, ago, fmtDate, fmtDateTime, fmtInt, useApi } from "../components/ui";
 import { useFilters } from "./Search";
+import { IS_LOCAL } from "../brand";
 
 // ------------------------------------------------------------------------ Ad library
 const LIBRARY: Record<string, string> = { meta: "Meta Ad Library", tiktok: "TikTok Ad Library", google: "Google Ads Transparency" };
@@ -105,7 +106,7 @@ const CAT_ORDER = ["publisher", "mediation", "ads", "attribution", "analytics", 
 function NewXray() {
   const [sp] = useSearchParams();
   const qc = useQueryClient();
-  const [source, setSource] = useState(sp.get("package") ? "adb" : "upload");
+  const [source, setSource] = useState(sp.get("package") ? (IS_LOCAL ? "adb" : "apkpure") : "upload");
   const [target, setTarget] = useState(sp.get("package") || "");
   const [dna, setDna] = useState(false);
   const file = useRef<HTMLInputElement>(null);
@@ -122,7 +123,9 @@ function NewXray() {
   return (
     <Card title="New X-Ray">
       <div className="space-y-3">
-        <Tabs tabs={[["upload", "Upload APK / XAPK"], ["path", "File on this Mac"], ["adb", "Pull from my phone (adb)"], ["apkpure", "Download (APKPure)"]]} value={source} onChange={setSource} />
+        {/* Files on the Mac and the phone over adb only exist on the Mac itself; through the tunnel the server refuses them. */}
+        <Tabs tabs={IS_LOCAL ? [["upload", "Upload APK / XAPK"], ["path", "File on this Mac"], ["adb", "Pull from my phone (adb)"], ["apkpure", "Download (APKPure)"]]
+          : [["upload", "Upload APK / XAPK"], ["apkpure", "Download (APKPure)"]]} value={source} onChange={setSource} />
         {source === "upload" ? <input ref={file} type="file" accept=".apk,.xapk,.apks,.apkm" className="text-[13px]" />
           : <Input value={target} onChange={(e) => setTarget(e.target.value)} placeholder={source === "path" ? "/Users/…/game.xapk or a folder of split APKs" : "com.studio.game"} className="w-full max-w-xl" />}
         <div className="text-[12px] text-ink-2">

@@ -45,7 +45,8 @@ XRAY_DIR = DATA_DIR / "xray"
 LOG_DIR = DATA_DIR / "logs"
 HOST = _env("SCOUT_HOST", "127.0.0.1")
 PORT = _int("SCOUT_PORT", 8710)
-USER_AGENT = _env("SCOUT_USER_AGENT", "Hitvane/1.0 (private game research tool)")
+BRAND = "Hitvane"  # product name shown in the UI, API, prompts and notifications (web side: web/src/brand.ts)
+USER_AGENT = _env("SCOUT_USER_AGENT", f"{BRAND.replace(' ', '')}/1.0 (private game research tool)")
 DISK_MIN_FREE_GB = _float("SCOUT_DISK_MIN_FREE_GB", 5.0)
 
 
@@ -149,6 +150,15 @@ AI_DAILY_DIGEST = _env("SCOUT_AI_DAILY_DIGEST", "true").lower() == "true"  # one
 
 # --------------------------------------------------------------------------- alerts
 MACOS_NOTIFICATIONS = _env("SCOUT_MACOS_NOTIFICATIONS", "true").lower() == "true"
+
+# --- remote access: Firebase Hosting launcher + Cloudflare quick tunnel (Docs/REMOTE_ACCESS.md) ---
+REMOTE_ENABLED = _env("SCOUT_REMOTE_ENABLED", "false").lower() == "true"
+FIREBASE_PROJECT = _env("SCOUT_FIREBASE_PROJECT", "")        # project id; the launcher is https://<id>.web.app
+FIREBASE_ACCOUNT = _env("SCOUT_FIREBASE_ACCOUNT", "")        # Google account the firebase CLI deploys with
+TUNNEL_METRICS = _env("SCOUT_TUNNEL_METRICS", "127.0.0.1:8711")  # cloudflared --metrics address
+FIREBASE_BIN = _env("SCOUT_FIREBASE_BIN", "/opt/homebrew/bin/firebase")
+REMOTE_ORIGINS = [o.strip() for o in _env("SCOUT_REMOTE_ORIGINS", "").split(",") if o.strip()] or (
+    [f"https://{FIREBASE_PROJECT}.web.app", f"https://{FIREBASE_PROJECT}.firebaseapp.com"] if FIREBASE_PROJECT else [])
 
 for _d in (DATA_DIR, BACKUP_DIR, XRAY_DIR, LOG_DIR, AI_WORKSPACE):
     _d.mkdir(parents=True, exist_ok=True)
