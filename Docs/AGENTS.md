@@ -8,7 +8,8 @@ Tool-neutral notes for whoever works on this repo next (Claude Code, Codex, a pe
 A private, self-hosted market intelligence platform for mobile and PC games, built to replace an AppBird.ai
 subscription at €0. One Postgres database, a Python worker that collects and analyses on a schedule, a FastAPI
 server with a React UI, an MCP server so AI agents can query the data, and AI features that run on the local Claude
-Code CLI (the owner's subscription) or Ollama. It runs on the owner's Mac, bound to 127.0.0.1.
+Code CLI (the owner's subscription) or Ollama. It runs on the owner's Mac, bound to 127.0.0.1; optional remote access goes through a Firebase launcher page and a
+Cloudflare tunnel ([REMOTE_ACCESS.md](REMOTE_ACCESS.md)).
 
 ### Name
 
@@ -51,16 +52,18 @@ use (`scout`, tools `mcp__scout__*`; register it for yourself as `claude mcp add
 | `scout/sources/` | Store adapters returning normalised records: `apple.py` (RSS, Lookup, reviews, web page), `play.py` (details, category, dev pages), `steam.py`, `appads.py` (app-ads.txt), `ads.py` (AdScope, Meta Ad Library, εxodus) |
 | `scout/ingest.py` | Records into `apps`, `developers`, `app_snapshots`, `app_versions`, `app_events`; change detection |
 | `scout/analysis/` | `tags.py` (rule tags + `TAGS_EXPR`), `publishers.py` (evidence + noisy-OR), `radar.py`, `opportunity.py`, `alerts.py`, `countries.py` |
-| `scout/jobs.py`, `scout/worker.py` | 28 scheduled jobs (APScheduler), one Postgres advisory lock per job, `job_runs` history |
+| `scout/jobs.py`, `scout/worker.py` | 29 scheduled jobs (APScheduler), one Postgres advisory lock per job, `job_runs` history |
 | `scout/queries.py` | Read queries shared by the API and MCP (`_where` = every search filter) |
 | `scout/api/main.py` | FastAPI: auth (session + CSRF, API keys, roles), 79 endpoints, CSV/XLSX export, SPA fallback |
 | `scout/mcp_server.py` | MCP server (mcp SDK 2.x `MCPServer`), 29 read-only tools, `run_sql` as read-only role |
 | `scout/ai/` | `provider.py` (headless Claude Code / Ollama, runs stored in `ai_runs`), `tasks.py` (ask, ideas, GDD, art style, AI tags, radar digest) |
 | `scout/xray.py` | X-Ray / Game DNA via the Aqua extractor, εxodus import, SDK categories |
 | `scout/tracking.py` | Track an app by URL/id, refresh one app, App Store search |
+| `scout/remote.py` | Remote access: tunnel address from cloudflared's metrics, launcher build + `firebase deploy` (job `remote_publish`) |
+| `deploy/firebase/` | Launcher page for remote access (Firebase Hosting); built into `data/firebase/` at deploy |
 | `web/src/` | React 19 + Vite + Tailwind 4 + ECharts 6. `main.tsx` routes (pages lazy-loaded), `components/ui.tsx` shared UI, `components/Chart.tsx`, `components/Video.tsx` (preview player, hls.js on demand), `pages/*` |
 | `tests/` | pytest suite (offline + `live` marker), fixtures |
-| `scripts/` | `install-launchd.sh`, `screenshots.py` (Playwright page check) |
+| `scripts/` | `install-launchd.sh` (worker, server, tunnel), `remote.sh` (Cloudflare quick tunnel), `screenshots.py` (Playwright page check) |
 
 ## Run, test, verify
 
@@ -155,6 +158,12 @@ point `SCOUT_DATA_DIR` at a temporary folder so they never touch `data/admin-pas
 - AdScope preview URLs (fbcdn) are signed and expire; the ad card falls back to a placeholder.
 - The Play details page no longer embeds reviews, so Android reviews stay empty (the code path is kept in case
   Google puts them back).
+- Remote access: a request is remote when Cloudflare's `cf-connecting-ip` / `cf-ray` headers are present (the server
+  listens on 127.0.0.1 only and Cloudflare overwrites those headers). Anything that touches files on the Mac or the
+  phone must check `is_remote(request)` (see `xray_new`); per-visitor limits use `client_ip(request)`, because
+  behind the tunnel every connection comes from 127.0.0.1.
+- Quick-tunnel addresses change on every cloudflared restart; never hard-code one. The launcher reads
+  `endpoint.json`, which `remote_publish` rewrites; `/api/healthz` answers CORS only for `config.REMOTE_ORIGINS`.
 
 ## Handoff checklist after every change
 

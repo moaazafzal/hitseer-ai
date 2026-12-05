@@ -53,7 +53,7 @@ and change it under Settings. Set `SCOUT_ADMIN_PASSWORD` before the first `init`
 
 ## Run
 
-Two processes: the worker (scheduler, 27 jobs) and the web server.
+Two processes: the worker (scheduler, 29 jobs) and the web server.
 
 ```bash
 .venv/bin/python -m scout worker      # collects and analyses on a schedule; runs overdue jobs at start
@@ -68,6 +68,18 @@ scripts/install-launchd.sh install    # status | restart | uninstall
 ```
 
 The server mounts `web/dist/assets` at start, so restart it after the first `npm run build`.
+
+## Remote access
+
+The team can open the app from anywhere at a fixed Firebase address while it keeps running on the Mac: a free
+Firebase Hosting launcher page forwards to a Cloudflare quick tunnel (no account, no card), and the worker republishes
+the tunnel address whenever it changes. Off by default; setup, security and limits in
+[Docs/REMOTE_ACCESS.md](Docs/REMOTE_ACCESS.md).
+
+```bash
+scripts/remote.sh start      # tunnel up (status | publish | restart | stop)
+scripts/remote.sh publish    # point the launcher at it now (the worker does it every 2 minutes)
+```
 
 ## Command line
 
@@ -139,7 +151,8 @@ scout/              Python package
   migrations/       SQL migrations
 web/                React + Vite + Tailwind + ECharts UI
 tests/              pytest suite and fixtures
-scripts/            launchd installer, screenshot checker
+scripts/            launchd installer, remote access (tunnel), screenshot checker
+deploy/firebase/    launcher page for remote access (Firebase Hosting)
 Docs/               design, data sources, parity, limitations, progress
 data/               local only, never committed: backups, logs, X-Ray output, secret key, admin password
 ```
@@ -163,4 +176,5 @@ data/               local only, never committed: backups, logs, X-Ray output, se
 [FEATURE_PARITY](Docs/FEATURE_PARITY.md) · [DATA_SOURCES](Docs/DATA_SOURCES.md) ·
 [ARCHITECTURE](Docs/ARCHITECTURE.md) · [DATABASE_SCHEMA](Docs/DATABASE_SCHEMA.md) ·
 [IMPLEMENTATION_PLAN](Docs/IMPLEMENTATION_PLAN.md) · [TEST_MATRIX](Docs/TEST_MATRIX.md) ·
-[COST_REGISTER](Docs/COST_REGISTER.md) · [PROGRESS](Docs/PROGRESS.md) · [KNOWN_LIMITATIONS](Docs/KNOWN_LIMITATIONS.md)
+[COST_REGISTER](Docs/COST_REGISTER.md) · [PROGRESS](Docs/PROGRESS.md) · [KNOWN_LIMITATIONS](Docs/KNOWN_LIMITATIONS.md) ·
+[REMOTE_ACCESS](Docs/REMOTE_ACCESS.md)

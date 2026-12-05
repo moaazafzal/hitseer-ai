@@ -70,6 +70,7 @@ last error, requests today, robots blocks) is on the Data health page.
 | ai_tagging | 10:40 | 40 games the rules could not tag |
 | maintenance | 02:00 | studio counts (also refreshed after each collection job), old snapshot thinning, VACUUM ANALYZE |
 | backup | 01:30 | `pg_dump` custom format into `data/backups`, newest 5 kept |
+| remote_publish | every 2 min | remote access only (`SCOUT_REMOTE_ENABLED=true`): republishes the Firebase launcher when the Cloudflare tunnel address changed ([REMOTE_ACCESS.md](REMOTE_ACCESS.md)) |
 
 On start the worker runs every job whose last good run is older than its `stale_after_h` (catch-up), unless started
 with `--no-catch-up`. Interval jobs keep their rhythm across restarts: the first run after a start is one interval after

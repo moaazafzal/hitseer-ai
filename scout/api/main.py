@@ -21,6 +21,7 @@ from pathlib import Path
 from typing import Any
 
 from fastapi import Depends, FastAPI, File, Form, HTTPException, Query, Request, UploadFile
+from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import FileResponse, JSONResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
@@ -98,6 +99,8 @@ class EdgeMiddleware:
         await self.inner(scope, receive, send_wrapper)
 
 
+# Compressed responses: the UI bundle is ~1.5 MB and remote visitors come through the tunnel.
+app.add_middleware(GZipMiddleware, minimum_size=1024)
 app.add_middleware(EdgeMiddleware)
 
 

@@ -68,12 +68,15 @@ showing invented data.
   the owner installs them.
 - **Local trust authentication in Postgres.** Anyone with a shell on the Mac can open the database. The read-only
   role keeps the AI from writing; it is not a defence against local users.
-- **Bound to 127.0.0.1.** Before exposing it to a network: TLS reverse proxy, password authentication in Postgres,
-  strong passwords, and an SSO proxy if wanted. SSO / SAML is not built.
+- **Bound to 127.0.0.1.** Remote access goes only through the Cloudflare tunnel and the Firebase launcher
+  ([REMOTE_ACCESS.md](REMOTE_ACCESS.md)); do not bind the server to another address. SSO / SAML is not built.
+- **Remote access depends on the Mac and a quick tunnel.** The sign-in page is public to anyone with the address
+  (sign-ins are rate-limited). Quick tunnels have no uptime guarantee and Cloudflare means them for testing; their
+  address changes on every restart and the launcher catches up within about 2 minutes. Uploads through the tunnel
+  are capped at 100 MB. API docs and X-Ray of Mac files or adb are local-only.
 - **AI depends on the Claude Code login.** If the CLI is logged out or rate-limited, AI runs are stored as failed or
   unavailable with the reason; nothing else is affected. Ollama is supported but has not been tested here.
 - **Tokens not tested live yet:** Meta Ad Library, εxodus and the Steam catalog key are implemented and tested
   against saved responses; they get their first live run once a token is added.
 - **Web bundle size.** Pages load on first visit: a 409 kB core (129 kB gzipped), ECharts (537 kB) only with charts,
-  hls.js (578 kB) only when a preview video is played. The server does not gzip; add compression before serving the
-  app over a network.
+  hls.js (578 kB) only when a preview video is played. Responses over 1 kB are gzip-compressed.
