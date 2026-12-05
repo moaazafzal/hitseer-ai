@@ -1,0 +1,28 @@
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "aqua-scout"
+version = "1.0.0"
+description = "Private game market intelligence: App Store, Google Play, Steam, publishers, X-Ray, AI research."
+requires-python = ">=3.11"
+dependencies = [
+  "fastapi>=0.115", "uvicorn[standard]>=0.32", "pydantic>=2.9", "psycopg[binary,pool]>=3.2", "httpx>=0.27",
+  "apscheduler>=3.10,<4", "openpyxl>=3.1", "mcp>=1.2", "itsdangerous>=2.2", "python-multipart>=0.0.12",
+  "google-play-scraper>=1.2.7", "python-dotenv>=1.0",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8", "playwright>=1.48"]
+
+[tool.setuptools.packages.find]
+include = ["scout*"]
+
+[tool.setuptools.package-data]
+scout = ["migrations/*.sql"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = ["live: hits real store endpoints (run with -m live)"]
+addopts = "-m 'not live'"

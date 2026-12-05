@@ -1,0 +1,68 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where([data-theme=dark], [data-theme=dark] *));
+
+/* Theme tokens. Chart series colours are the validated reference palette (light + dark steps). */
+:root {
+  color-scheme: light;
+  --page: #f5f6f8;
+  --surface: #ffffff;
+  --surface-2: #f1f3f6;
+  --line: rgba(11, 11, 11, 0.1);
+  --ink: #191919;
+  --ink-2: #666666;
+  --accent: #257de0;
+  --accent-ink: #ffffff;
+  --grid: #e7e7e7;
+  --axis: #c2c2c2;
+  --good: #006c10;
+  --bad: #c42b2c;
+  --s1: #257de0; --s2: #f47230; --s3: #00b894; --s4: #f2a600; --s5: #ee7fac; --s6: #008a17; --s7: #6a4ce2; --s8: #ec4647;
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --page: #0b0b0b;
+  --surface: #191919;
+  --surface-2: #222222;
+  --line: rgba(255, 255, 255, 0.1);
+  --ink: #efefef;
+  --ink-2: #9c9c9c;
+  --accent: #338ced;
+  --accent-ink: #ffffff;
+  --grid: #303030;
+  --axis: #474747;
+  --good: #53c556;
+  --bad: #eb6263;
+  --s1: #338ced; --s2: #e76624; --s3: #00a888; --s4: #d28e05; --s5: #e24d8b; --s6: #0aac23; --s7: #9887ef; --s8: #eb6263;
+}
+
+@theme inline {
+  --color-page: var(--page);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-line: var(--line);
+  --color-ink: var(--ink);
+  --color-ink-2: var(--ink-2);
+  --color-accent: var(--accent);
+  --color-good: var(--good);
+  --color-bad: var(--bad);
+  --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+
+html, body, #root { height: 100%; }
+body { background: var(--page); color: var(--ink); font-size: 14px; }
+.tabular { font-variant-numeric: tabular-nums; }
+a { color: inherit; }
+.link { color: var(--accent); }
+.link:hover { text-decoration: underline; }
+.prose-scout h1, .prose-scout h2, .prose-scout h3 { font-weight: 600; margin: 1em 0 .4em; }
+.prose-scout h1 { font-size: 1.4em; } .prose-scout h2 { font-size: 1.2em; } .prose-scout h3 { font-size: 1.05em; }
+.prose-scout p { margin: .5em 0; line-height: 1.55; }
+.prose-scout ul, .prose-scout ol { margin: .4em 0 .6em 1.3em; } .prose-scout ul { list-style: disc; } .prose-scout ol { list-style: decimal; }
+.prose-scout li { margin: .15em 0; }
+.prose-scout table { border-collapse: collapse; margin: .6em 0; font-size: .92em; }
+.prose-scout th, .prose-scout td { border: 1px solid var(--line); padding: 4px 8px; text-align: left; }
+.prose-scout code { background: var(--surface-2); padding: 1px 4px; border-radius: 4px; font-size: .9em; }
+.prose-scout pre { background: var(--surface-2); padding: 10px; border-radius: 8px; overflow: auto; }
+.scrollbar-thin::-webkit-scrollbar { width: 8px; height: 8px; }
+.scrollbar-thin::-webkit-scrollbar-thumb { background: var(--line); border-radius: 8px; }

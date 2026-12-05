@@ -1,0 +1,9 @@
+# app-ads.txt for example-studio.com
+google.com, pub-1111111111111111, DIRECT, f08c47fec0942fa0
+applovin.com, abcdefABCDEF, DIRECT
+unity.com, 1234567, RESELLER, 96cabb5fbdde37a7  # inline comment
+bad line without fields
+contact=ads@example-studio.com
+OWNERDOMAIN=Example-Studio.com
+MANAGERDOMAIN=voodoo.io
+inmobi.com, xyz, PARTNER

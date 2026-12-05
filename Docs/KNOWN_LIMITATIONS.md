@@ -1,0 +1,68 @@
+# Known limitations
+
+What Aqua Scout cannot do, or does only partly, and why. The UI states these limits where they apply instead of
+showing invented data.
+
+## Data that does not exist for free
+
+| Limitation | Why | What we show instead |
+| --- | --- | --- |
+| No App Store downloads or revenue | Apple publishes neither | Ranks, rating counts and their growth, IAP price lists |
+| No modelled download or revenue estimates | They would be invented numbers | Exact Google Play install counters, SteamSpy ranges (labelled estimates) |
+| No Google Play top charts | Play's chart data is only available through endpoints robots.txt disallows | Android movers ranked by exact daily install gains (from the second day of collection) |
+| No Google Play review texts | The review endpoints are robots-disallowed and the details page no longer embeds reviews (0 found across the first 252 Android games) | Rating, rating count and the 1-5 star histogram |
+| No Google Play search | robots.txt disallows `/store/search` | Discovery through category pages, the games home, related links, studio pages and iOS bundle ids; App Store live search in Track |
+| Playable ads | No network publishes playable ads; AdScope stores video and image creatives only | — |
+| AppLovin, Mintegral, Unity, ironSource, Moloco, TikTok ad libraries | Not public (TikTok's API is for approved researchers) | AdScope import, Meta Ad Library with a token |
+| iOS X-Ray | App Store binaries are FairPlay-encrypted | Android X-Ray of the same game when it exists |
+| App Store preview videos | The Lookup API does not return them | Google Play (YouTube) and Steam promo videos |
+| Studio country for App Store-only studios | Apple publishes no seller address | Country from the Play address when the studio is on both stores, or set by hand |
+
+## Coverage and history
+
+- **History starts on 2026-12-05.** Rank, install and rating history, versions, transfers and update feeds only
+  exist from the first collection day. Movers, install gains and the history-based Opportunity Engine lists need
+  7-14 days to be meaningful; the Overview and Pulse show a notice until then.
+- **Launch counts before collection are undercounted.** Release dates of games we discovered later are real, but
+  only games we have found so far are counted, so days before 2026-12-05 look quieter than they were. Charts say so.
+- **New game feeds are capped.** Apple's new-app feeds list about 100 newest apps per storefront and feed; on a
+  busy day some launches in a storefront fall outside that window and are found later through charts, similar-app
+  links or studio portfolios.
+- **Google Play discovery is crawl-based.** There is no new-releases feed; games are found through the lists above,
+  so brand-new Android games without links can be found late.
+- **Growth is paced.** App Store Lookups: 15 calls a minute (150 apps each); Play: one page every 2 seconds. The
+  database grows by thousands of games a day, not millions.
+- **Non-game apps are not collected** (on purpose: the goal is game research). Any app can still be tracked by URL.
+- **Ownership transfers** are detected only for apps we already track, from the moment we track them.
+
+## Data quality notes
+
+- **Day-one cleanup (2026-12-05).** The first enrichment looked apps up in whichever storefront last listed them, so
+  localised titles and local-currency prices looked like 303 renames and 372 price changes. These events were
+  deleted, lookups now remember their storefront, and changes are only compared within one storefront (regression
+  tests in `tests/test_db.py`). Apps that were first seen outside the US switch once to the US storefront when they
+  are sold there.
+- **Hidden-publisher links are evidence-based.** A studio is linked only when the combined evidence reaches 0.7, so
+  many real publisher relationships stay unlinked until more evidence (X-Ray SDKs, app-ads.txt, transfers) arrives.
+  Weak evidence is kept and shown as a score.
+- **Rule tags are keyword-based.** They read titles, subtitles, store tags and specific description phrases; AI
+  tagging fills in 40 games a day; manual edits win.
+- **AdScope previews expire.** Facebook CDN preview links are signed and expire; the ad card shows a placeholder and
+  the landing page link instead.
+- **SteamSpy owner counts are estimates** and are labelled as such.
+
+## Operations
+
+- **Runs on one Mac.** No uptime guarantee; when the Mac sleeps, collection pauses and overdue jobs catch up at the
+  next start. LaunchAgents (`scripts/install-launchd.sh install`) restart crashed processes and start them at login;
+  the owner installs them.
+- **Local trust authentication in Postgres.** Anyone with a shell on the Mac can open the database. The read-only
+  role keeps the AI from writing; it is not a defence against local users.
+- **Bound to 127.0.0.1.** Before exposing it to a network: TLS reverse proxy, password authentication in Postgres,
+  strong passwords, and an SSO proxy if wanted. SSO / SAML is not built.
+- **AI depends on the Claude Code login.** If the CLI is logged out or rate-limited, AI runs are stored as failed or
+  unavailable with the reason; nothing else is affected. Ollama is supported but has not been tested here.
+- **Tokens not tested live yet:** Meta Ad Library, εxodus and the Steam catalog key are implemented and tested
+  against saved responses; they get their first live run once a token is added.
+- **Web bundle size.** The UI is one 1 MB JavaScript bundle (ECharts included); fine locally, worth code-splitting
+  before serving it over a network.

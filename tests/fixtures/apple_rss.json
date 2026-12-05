@@ -1,0 +1,16 @@
+{"feed": {"entry": [
+  {"im:name": {"label": "Bolt Sort Factory"},
+   "im:image": [{"label": "https://example.invalid/53x53.png"}, {"label": "https://example.invalid/100x100.png"}],
+   "summary": {"label": "Unscrew every bolt and sort the nuts."},
+   "im:price": {"label": "Get", "attributes": {"amount": "0.00000", "currency": "USD"}},
+   "id": {"label": "https://apps.apple.com/us/app/x/id6700000001", "attributes": {"im:id": "6700000001", "im:bundleId": "com.example.boltsort"}},
+   "im:artist": {"label": "Example Studio", "attributes": {"href": "https://apps.apple.com/us/developer/example/id1500000001?uo=2"}},
+   "category": {"attributes": {"im:id": "7012", "term": "Puzzle", "label": "Puzzle"}},
+   "im:releaseDate": {"label": "2026-12-01T00:00:00-07:00"}},
+  {"im:name": {"label": "Paid Thing"},
+   "im:price": {"label": "$2.99", "attributes": {"amount": "2.99000", "currency": "USD"}},
+   "id": {"label": "x", "attributes": {"im:id": "6700000002", "im:bundleId": "com.example.paid"}},
+   "im:artist": {"label": "Solo Dev"},
+   "category": {"attributes": {"im:id": "6000", "label": "Business"}},
+   "im:releaseDate": {"label": "not a date"}}
+]}}

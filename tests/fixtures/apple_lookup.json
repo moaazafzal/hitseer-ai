@@ -1,0 +1,13 @@
+{"resultCount": 2, "results": [
+  {"wrapperType": "software", "kind": "software", "trackId": 6700000001, "bundleId": "com.example.boltsort",
+   "trackName": "Bolt Sort Factory", "artistId": 1500000001, "artistName": "Example Studio", "sellerName": "Example Studio Ltd",
+   "sellerUrl": "https://www.example-studio.com", "artistViewUrl": "https://apps.apple.com/us/developer/id1500000001",
+   "genreIds": ["6014", "7012", "6016"], "primaryGenreName": "Games", "primaryGenreId": 6014, "genres": ["Games", "Puzzle", "Entertainment"],
+   "price": 0.0, "currency": "USD", "releaseDate": "2026-12-01T08:00:00Z", "currentVersionReleaseDate": "2026-12-03T10:00:00Z",
+   "version": "1.0.2", "minimumOsVersion": "15.0", "fileSizeBytes": "187654321", "description": "Unscrew bolts. Sort nuts.",
+   "releaseNotes": "Bug fixes", "artworkUrl512": "https://example.invalid/512.png", "artworkUrl100": "https://example.invalid/100.png",
+   "screenshotUrls": ["https://example.invalid/s1.png", "https://example.invalid/s2.png"], "ipadScreenshotUrls": ["https://example.invalid/p1.png"],
+   "trackViewUrl": "https://apps.apple.com/us/app/bolt-sort-factory/id6700000001?uo=4", "languageCodesISO2A": ["EN", "DE"],
+   "averageUserRating": 4.61, "userRatingCount": 1234, "contentAdvisoryRating": "4+"},
+  {"wrapperType": "artist", "artistType": "Software Artist", "artistName": "Example Studio", "artistId": 1500000001}
+]}

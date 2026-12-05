@@ -1,0 +1,740 @@
+"""Collection and analysis jobs. Each job returns a stats dict; runs are logged in job_runs.
+
+Schedules live next to each job (Admin -> Jobs shows them). The worker runs them with APScheduler and
+catches up on start-up when the Mac was asleep or off.
+"""
+from __future__ import annotations
+
+import logging
+import shutil
+import subprocess
+import time
+import traceback
+import zlib
+from dataclasses import dataclass, field
+from datetime import date, datetime, timedelta, timezone
+from typing import Callable
+
+from . import config, db, ingest
+from .http import Blocked, HttpError, NotFound
+from .sources import ads as ad_sources
+from .sources import appads, apple, play, steam
+
+log = logging.getLogger("scout.jobs")
+
+
+@dataclass
+class Job:
+    name: str
+    func: Callable[[], dict]
+    schedule: dict            # APScheduler trigger kwargs: {"trigger": "interval", "minutes": 30} or cron fields
+    desc: str
+    group: str = "collect"
+    stale_after_h: float = 26  # worker runs it at start-up when the last ok run is older than this
+
+
+JOBS: dict[str, Job] = {}
+
+
+def job(name: str, schedule: dict, desc: str, group: str = "collect", stale_after_h: float = 26):
+    def deco(fn: Callable[[], dict]):
+        JOBS[name] = Job(name, fn, schedule, desc, group, stale_after_h)
+        return fn
+    return deco
+
+
+def run_job(name: str, trigger: str = "manual") -> dict:
+    j = JOBS[name]
+    lock_key = zlib.crc32(name.encode())
+    with db.conn() as c:
+        got = c.execute("SELECT pg_try_advisory_lock(%s) AS ok", (lock_key,)).fetchone()["ok"]
+        if not got:
+            return {"status": "skipped", "reason": "already running"}
+        run_id = c.execute("INSERT INTO job_runs(job, trigger) VALUES (%s,%s) RETURNING id", (name, trigger)).fetchone()["id"]
+        t0 = time.time()
+        try:
+            stats = j.func() or {}
+            status = "partial" if stats.get("errors") else "ok"
+            if stats.get("skipped"):
+                status = "skipped"
+            stats["seconds"] = round(time.time() - t0, 1)
+            c.execute("UPDATE job_runs SET finished_at=now(), status=%s, stats=%s WHERE id=%s",
+                      (status, db.j(stats), run_id))
+            return {"status": status, **stats}
+        except Exception as e:  # noqa: BLE001 - every failure is recorded, the worker keeps going
+            log.exception("job %s failed", name)
+            c.execute("UPDATE job_runs SET finished_at=now(), status='failed', error=%s WHERE id=%s",
+                      (f"{e}\n{traceback.format_exc()[-3000:]}", run_id))
+            return {"status": "failed", "error": str(e)}
+        finally:
+            c.execute("SELECT pg_advisory_unlock(%s)", (lock_key,))
+
+
+def _errors(stats: dict, msg: str) -> None:
+    stats["errors"] = stats.get("errors", 0) + 1
+    stats.setdefault("error_samples", [])
+    if len(stats["error_samples"]) < 5:
+        stats["error_samples"].append(msg[:300])
+
+
+def _enqueue(platform: str, store_ids: list[str], source: str, priority: int = 5) -> int:
+    if not store_ids:
+        return 0
+    with db.conn() as c:
+        known = {r["store_id"] for r in c.execute(
+            "SELECT store_id FROM apps WHERE platform=%s AND store_id = ANY(%s)", (platform, store_ids)).fetchall()}
+        n = 0
+        for sid in store_ids:
+            if sid in known:
+                continue
+            n += c.execute(
+                """INSERT INTO discovery_queue(platform, store_id, source, priority) VALUES (%s,%s,%s,%s)
+                   ON CONFLICT (platform, store_id) DO UPDATE SET priority = LEAST(discovery_queue.priority, EXCLUDED.priority)
+                   WHERE discovery_queue.outcome IS NULL""",
+                (platform, sid, source, priority)).rowcount
+    return n
+
+
+# =================================================================================== Apple charts
+def _apple_chart(country: str, chart: str, genre: str, stats: dict) -> None:
+    try:
+        rows = apple.rss(country, chart, genre)
+    except (HttpError, ValueError) as e:
+        _errors(stats, f"{country}/{chart}/{genre}: {e}")
+        return
+    ids = []
+    for r in rows:
+        if not r.get("store_id"):
+            continue
+        r["extra"] = {"storefront": country}
+        app_id, ev = ingest.upsert_app(r, "chart")
+        ids.append(app_id)
+        stats["new_apps"] = stats.get("new_apps", 0) + ("first_seen" in ev)
+    ingest.record_chart("ios", country, chart, genre, ids, "itunes_rss")
+    stats["charts"] = stats.get("charts", 0) + 1
+
+
+@job("apple_charts_hourly", {"trigger": "interval", "minutes": 60},
+     "App Store top free / paid / grossing (all games) for the hourly markets (default US).", stale_after_h=2)
+def apple_charts_hourly() -> dict:
+    stats: dict = {}
+    for cc in config.APPLE_HOURLY_COUNTRIES:
+        for chart in ("top_free", "top_paid", "top_grossing"):
+            _apple_chart(cc, chart, "6014", stats)
+    return stats
+
+
+@job("apple_charts_daily", {"trigger": "cron", "hour": 3, "minute": 10},
+     "App Store charts: every game sub-genre in the full markets, overall Games in the basic markets.")
+def apple_charts_daily() -> dict:
+    stats: dict = {}
+    for cc in config.APPLE_CHART_COUNTRIES_FULL:
+        for genre in config.APPLE_GAME_GENRES:
+            for chart in ("top_free", "top_paid", "top_grossing"):
+                _apple_chart(cc, chart, genre, stats)
+    for cc in config.APPLE_CHART_COUNTRIES_BASIC:
+        for chart in ("top_free", "top_paid", "top_grossing"):
+            _apple_chart(cc, chart, "6014", stats)
+    return stats
+
+
+@job("apple_new_apps", {"trigger": "cron", "hour": "5,17", "minute": 0},
+     "Newest free + paid apps on every App Store storefront; games kept (Apple ignores the genre filter).", stale_after_h=13)
+def apple_new_apps() -> dict:
+    stats: dict = {"games": 0, "skipped_non_games": 0}
+    for cc in config.APPLE_NEW_APP_COUNTRIES:
+        for chart in ("new_free", "new_paid"):
+            try:
+                rows = apple.rss(cc, chart, "6014")
+            except (HttpError, ValueError) as e:
+                _errors(stats, f"{cc}/{chart}: {e}")
+                continue
+            ids = []
+            for r in rows:
+                if not r.get("is_game") or not r.get("store_id"):
+                    stats["skipped_non_games"] += 1
+                    continue
+                r["extra"] = {"storefront": cc}
+                app_id, _ = ingest.upsert_app(r, "new_feed")
+                ids.append(app_id)
+                stats["games"] += 1
+            ingest.record_chart("ios", cc, chart, "6014", ids, "itunes_rss")
+    return stats
+
+
+# =================================================================================== Apple enrich
+@job("apple_enrich", {"trigger": "interval", "minutes": 20},
+     "Full iTunes lookups for new and due iOS apps (version, notes, ratings, seller). ~15 calls/min.", stale_after_h=1)
+def apple_enrich(limit: int = 3000) -> dict:
+    stats: dict = {"looked_up": 0, "updated": 0, "missing": 0, "events": 0}
+    rows = db.q(
+        """SELECT id, store_id, coalesce(extra->>'storefront', 'us') AS cc, coalesce((extra->>'lookup_miss')::int, 0) AS miss,
+                  coalesce((extra->>'us_checked')::boolean, false) AS us_checked
+           FROM apps WHERE platform='ios' AND status='active' AND (
+               detail_fetched_at IS NULL
+            OR (priority <= 2 AND detail_fetched_at < now() - interval '20 hours')
+            OR (priority <= 3 AND detail_fetched_at < now() - interval '3 days')
+            OR detail_fetched_at < now() - interval '10 days')
+           ORDER BY detail_fetched_at NULLS FIRST, priority LIMIT %s""", (limit,))
+    # Apps first seen in another storefront: use the US storefront when the app is sold there (English titles,
+    # USD prices, comparable across apps). Checked once per app, 150 apps per call.
+    first_us = [r for r in rows if r["cc"] != "us" and not r["us_checked"]]
+    moved: set[int] = set()
+    for i in range(0, len(first_us), 150):
+        chunk = first_us[i:i + 150]
+        try:
+            recs = {x["store_id"]: x for x in apple.lookup([r["store_id"] for r in chunk], "us")}
+        except HttpError as e:
+            _errors(stats, f"lookup us-first: {e}")
+            continue
+        for r in chunk:
+            db.x("""UPDATE apps SET extra = extra || %s WHERE id=%s""",
+                 (db.j({"us_checked": True, **({"storefront": "us"} if r["store_id"] in recs else {})}), r["id"]))
+            if r["store_id"] in recs:
+                _, ev = ingest.upsert_app(recs[r["store_id"]])
+                stats["updated"] += 1
+                stats["events"] += len([e for e in ev if e != "first_seen"])
+                stats["moved_to_us"] = stats.get("moved_to_us", 0) + 1
+                moved.add(r["id"])
+        stats["looked_up"] += len(chunk)
+    by_cc: dict[str, list[dict]] = {}
+    for r in rows:
+        if r["id"] not in moved:
+            by_cc.setdefault(r["cc"], []).append(r)
+    for cc, items in by_cc.items():
+        for i in range(0, len(items), 150):
+            chunk = items[i:i + 150]
+            try:
+                recs = apple.lookup([r["store_id"] for r in chunk], cc)
+            except HttpError as e:
+                _errors(stats, f"lookup {cc}: {e}")
+                continue
+            stats["looked_up"] += len(chunk)
+            got = {r["store_id"] for r in recs}
+            for rec in recs:
+                _, ev = ingest.upsert_app(rec)
+                stats["updated"] += 1
+                stats["events"] += len([e for e in ev if e != "first_seen"])
+            for r in chunk:
+                if r["store_id"] in got:
+                    continue
+                stats["missing"] += 1
+                miss = r["miss"] + 1
+                if miss >= 3:
+                    ingest.mark_removed(r["id"], "itunes_lookup")
+                db.x("UPDATE apps SET extra = extra || %s, detail_fetched_at = coalesce(detail_fetched_at, now() - interval '9 days') WHERE id=%s",
+                     (db.j({"lookup_miss": miss}), r["id"]))
+    return stats
+
+
+@job("apple_pages", {"trigger": "interval", "minutes": 45},
+     "App Store product pages for charted / watched games: IAP price list, rating histogram, similar apps.", stale_after_h=3)
+def apple_pages(limit: int = 90) -> dict:
+    stats: dict = {"pages": 0, "discovered": 0}
+    rows = db.q(
+        """SELECT id, store_id, coalesce(extra->>'storefront','us') AS cc FROM apps
+           WHERE platform='ios' AND status='active' AND is_game AND detail_fetched_at IS NOT NULL
+             AND (page_fetched_at IS NULL OR page_fetched_at < now() - interval '7 days')
+             AND (priority <= 3 OR best_rank <= 50)
+           ORDER BY priority, best_rank NULLS LAST, page_fetched_at NULLS FIRST LIMIT %s""", (limit,))
+    for r in rows:
+        try:
+            pg = apple.page(r["store_id"], r["cc"])
+        except NotFound:
+            db.x("UPDATE apps SET page_fetched_at=now() WHERE id=%s", (r["id"],))
+            continue
+        except (HttpError, Blocked, ValueError, KeyError) as e:
+            _errors(stats, f"page {r['store_id']}: {e}")
+            continue
+        ingest.apply_page(r["id"], pg)
+        stats["pages"] += 1
+        ids = [x["store_id"] for x in pg.get("similar", []) + pg.get("more_by_developer", []) if x.get("store_id")]
+        stats["discovered"] += _enqueue("ios", ids, "apple_similar", 4)
+    return stats
+
+
+@job("apple_discovery", {"trigger": "interval", "minutes": 30},
+     "Looks up iOS apps found through 'similar' / 'more by developer' links; keeps games.", stale_after_h=2)
+def apple_discovery(limit: int = 600) -> dict:
+    stats: dict = {"games": 0, "not_game": 0, "not_found": 0}
+    rows = db.q("""SELECT store_id FROM discovery_queue WHERE platform='ios' AND outcome IS NULL AND attempts < 3
+                   ORDER BY priority, added_at LIMIT %s""", (limit,))
+    ids = [r["store_id"] for r in rows]
+    for i in range(0, len(ids), 150):
+        chunk = ids[i:i + 150]
+        try:
+            recs = apple.lookup(chunk, "us")
+        except HttpError as e:
+            _errors(stats, str(e))
+            db.x("UPDATE discovery_queue SET attempts=attempts+1, last_try_at=now() WHERE platform='ios' AND store_id=ANY(%s)", (chunk,))
+            continue
+        got = {}
+        for rec in recs:
+            got[rec["store_id"]] = rec
+            if rec.get("is_game"):
+                ingest.upsert_app(rec, "discovery")
+                stats["games"] += 1
+            else:
+                stats["not_game"] += 1
+        for sid in chunk:
+            outcome = ("game" if got[sid].get("is_game") else "not_game") if sid in got else "not_found"
+            if outcome == "not_found":
+                stats["not_found"] += 1
+            db.x("UPDATE discovery_queue SET attempts=attempts+1, last_try_at=now(), outcome=%s WHERE platform='ios' AND store_id=%s",
+                 (outcome, sid))
+    return stats
+
+
+@job("apple_dev_watch", {"trigger": "cron", "hour": 6, "minute": 30},
+     "Full iOS portfolios of starred / watched / publisher-linked studios: catches every new launch.")
+def apple_dev_watch(limit: int = 500) -> dict:
+    stats: dict = {"developers": 0, "new_apps": 0}
+    rows = db.q(
+        """SELECT id, store_dev_id FROM developers WHERE platform='ios' AND (watched OR starred OR publisher_id IS NOT NULL
+             OR (is_game_dev AND game_count >= 2)) AND store_dev_id ~ '^[0-9]+$'
+           ORDER BY watched DESC, starred DESC, portfolio_checked_at NULLS FIRST LIMIT %s""", (limit,))
+    for r in rows:
+        try:
+            _, recs = apple.developer_apps(r["store_dev_id"])
+        except HttpError as e:
+            _errors(stats, str(e))
+            continue
+        for rec in recs:
+            if rec.get("is_game"):
+                _, ev = ingest.upsert_app(rec, "dev_watch")
+                stats["new_apps"] += "first_seen" in ev
+        db.x("UPDATE developers SET portfolio_checked_at=now() WHERE id=%s", (r["id"],))
+        stats["developers"] += 1
+    _refresh_dev_counts()
+    return stats
+
+
+@job("apple_reviews", {"trigger": "cron", "hour": 8, "minute": 15},
+     "Newest App Store reviews (50/country) for watched and top-charting games.")
+def apple_reviews(limit: int = 150) -> dict:
+    stats: dict = {"apps": 0, "new_reviews": 0}
+    rows = db.q("""SELECT id, store_id FROM apps WHERE platform='ios' AND status='active' AND is_game
+                   AND (priority <= 1 OR best_rank <= 25) ORDER BY priority, best_rank NULLS LAST LIMIT %s""", (limit,))
+    for r in rows:
+        for cc in config.APPLE_REVIEW_COUNTRIES:
+            try:
+                stats["new_reviews"] += ingest.save_reviews(r["id"], apple.reviews(r["store_id"], cc))
+            except HttpError as e:
+                _errors(stats, str(e))
+        stats["apps"] += 1
+    return stats
+
+
+# =================================================================================== Google Play
+def _play_fetch(package: str, reason: str | None, stats: dict) -> dict | None:
+    try:
+        rec = play.details(package, config.PLAY_COUNTRY, config.PLAY_LANG)
+    except NotFound:
+        return None
+    except (HttpError, Blocked, ValueError) as e:
+        _errors(stats, f"{package}: {e}")
+        return {"error": True}
+    if rec.get("is_game") or reason is None:
+        _, ev = ingest.upsert_app(rec, reason)
+        stats["events"] = stats.get("events", 0) + len([e for e in ev if e != "first_seen"])
+        stats["new_apps"] = stats.get("new_apps", 0) + ("first_seen" in ev)
+        if rec.get("reviews"):
+            app_id = db.val("SELECT id FROM apps WHERE platform='android' AND store_id=%s", (package,))
+            ingest.save_reviews(app_id, [
+                {"source_review_id": c.get("reviewId") or f"{c.get('userName')}-{c.get('at')}", "country": config.PLAY_COUNTRY,
+                 "author": c.get("userName"), "rating": c.get("score"), "body": c.get("content"),
+                 "version": c.get("reviewCreatedVersion"), "created_at": c.get("at")} for c in rec["reviews"]])
+    stats["related"] = stats.get("related", 0) + _enqueue("android", rec.get("related", [])[:30], "related", 6)
+    return rec
+
+
+@job("play_refresh", {"trigger": "interval", "minutes": 30},
+     "Re-reads Google Play listings of tracked games (exact install counter, ratings, updates).", stale_after_h=1)
+def play_refresh() -> dict:
+    per_run = max(50, config.PLAY_DAILY_DETAIL_BUDGET // 48)
+    stats: dict = {"fetched": 0, "removed": 0}
+    rows = db.q(
+        """SELECT id, store_id, coalesce((extra->>'play_miss')::int, 0) AS miss FROM apps
+           WHERE platform='android' AND status='active' AND (
+               detail_fetched_at IS NULL
+            OR (priority <= 3 AND detail_fetched_at < now() - interval '20 hours')
+            OR detail_fetched_at < now() - interval '4 days')
+           ORDER BY priority, detail_fetched_at NULLS FIRST LIMIT %s""", (per_run,))
+    for r in rows:
+        rec = _play_fetch(r["store_id"], None, stats)
+        if rec is None:
+            miss = r["miss"] + 1
+            db.x("UPDATE apps SET extra = extra || %s, detail_fetched_at=now() WHERE id=%s", (db.j({"play_miss": miss}), r["id"]))
+            if miss >= 2:
+                ingest.mark_removed(r["id"], "play_details")
+                stats["removed"] += 1
+        elif not rec.get("error"):
+            stats["fetched"] += 1
+    return stats
+
+
+@job("play_discovery", {"trigger": "interval", "minutes": 60},
+     "Reads queued Play packages (related links, category pages, iOS bundle ids, studio pages); keeps games.", stale_after_h=2)
+def play_discovery() -> dict:
+    per_run = max(30, config.PLAY_DISCOVERY_BUDGET // 24)
+    stats: dict = {"tried": 0, "games": 0}
+    rows = db.q("""SELECT store_id, source FROM discovery_queue WHERE platform='android' AND outcome IS NULL AND attempts < 3
+                   ORDER BY priority, added_at LIMIT %s""", (per_run,))
+    for r in rows:
+        stats["tried"] += 1
+        reason = "dev_watch" if r["source"] == "dev_page" else "discovery"
+        rec = _play_fetch(r["store_id"], reason, stats)
+        if rec is None:
+            outcome = "not_found"
+        elif rec.get("error"):
+            outcome = None
+        else:
+            outcome = "game" if rec.get("is_game") else "not_game"
+            stats["games"] += outcome == "game"
+        db.x("UPDATE discovery_queue SET attempts=attempts+1, last_try_at=now(), outcome=%s WHERE platform='android' AND store_id=%s",
+             (outcome, r["store_id"]))
+    return stats
+
+
+@job("play_seed_lists", {"trigger": "cron", "hour": 4, "minute": 20},
+     "Queues games shown on Play's games home + 17 game category pages (several countries).")
+def play_seed_lists() -> dict:
+    stats: dict = {"pages": 0, "queued": 0}
+    for gl in config.PLAY_DISCOVERY_COUNTRIES:
+        pages = [("games_home", lambda g=gl: play.games_home(g))]
+        if gl == config.PLAY_DISCOVERY_COUNTRIES[0]:
+            pages += [(f"category:{cat}", lambda c=cat, g=gl: play.category(c, g)) for cat in config.PLAY_GAME_CATEGORIES]
+        for label, fn in pages:
+            try:
+                pkgs = fn()
+            except (HttpError, Blocked) as e:
+                _errors(stats, f"{gl} {label}: {e}")
+                continue
+            stats["pages"] += 1
+            stats["queued"] += _enqueue("android", pkgs, "category" if label.startswith("category") else "games_home", 4)
+    return stats
+
+
+@job("play_dev_watch", {"trigger": "cron", "hour": 7, "minute": 0},
+     "Google Play studio pages of starred / watched / publisher-linked accounts: queues their new games first.")
+def play_dev_watch(limit: int = 300) -> dict:
+    stats: dict = {"developers": 0, "queued": 0}
+    rows = db.q(
+        """SELECT id, store_dev_id, extra->>'numeric_id' AS num FROM developers WHERE platform='android'
+             AND (watched OR starred OR publisher_id IS NOT NULL OR (is_game_dev AND game_count >= 2))
+           ORDER BY watched DESC, starred DESC, portfolio_checked_at NULLS FIRST LIMIT %s""", (limit,))
+    for r in rows:
+        try:
+            pkgs = play.developer(r["num"] or r["store_dev_id"], config.PLAY_COUNTRY)
+        except (HttpError, Blocked) as e:
+            _errors(stats, str(e))
+            continue
+        stats["queued"] += _enqueue("android", pkgs, "dev_page", 2)
+        db.x("UPDATE developers SET portfolio_checked_at=now() WHERE id=%s", (r["id"],))
+        stats["developers"] += 1
+    return stats
+
+
+@job("cross_store", {"trigger": "cron", "hour": 6, "minute": 0},
+     "Links the same game across stores: iOS bundle id -> Play package, Play package -> iOS bundle lookup.")
+def cross_store(limit: int = 3000) -> dict:
+    stats: dict = {"queued_android": 0, "ios_found": 0}
+    ios = db.q("""SELECT bundle_id FROM apps a WHERE platform='ios' AND is_game AND counterpart_id IS NULL AND bundle_id IS NOT NULL
+                  AND NOT coalesce((extra->>'cross_checked')::bool, false) ORDER BY priority LIMIT %s""", (limit,))
+    stats["queued_android"] = _enqueue("android", [r["bundle_id"] for r in ios], "ios_bundle", 4)
+    db.x("""UPDATE apps SET extra = extra || '{"cross_checked": true}' WHERE platform='ios' AND bundle_id = ANY(%s)""",
+         ([r["bundle_id"] for r in ios],))
+    android = db.q("""SELECT store_id FROM apps WHERE platform='android' AND is_game AND counterpart_id IS NULL
+                      AND NOT coalesce((extra->>'cross_checked')::bool, false) ORDER BY priority LIMIT %s""", (limit,))
+    pk = [r["store_id"] for r in android]
+    for i in range(0, len(pk), 150):
+        chunk = pk[i:i + 150]
+        try:
+            recs = apple.lookup_bundle(chunk)
+        except HttpError as e:
+            _errors(stats, str(e))
+            continue
+        for rec in recs:
+            if rec.get("is_game"):
+                ingest.upsert_app(rec, "discovery")
+                stats["ios_found"] += 1
+        db.x("""UPDATE apps SET extra = extra || '{"cross_checked": true}' WHERE platform='android' AND store_id = ANY(%s)""", (chunk,))
+    return stats
+
+
+# =================================================================================== Steam
+@job("steam_daily", {"trigger": "cron", "hour": 9, "minute": 0},
+     "Steam new releases, top sellers, coming soon, most played (+ SteamSpy owner ranges and CCU).")
+def steam_daily(detail_budget: int = 160) -> dict:
+    stats: dict = {"lists": 0, "details": 0}
+    lists: dict[str, list[str]] = {}
+    try:
+        feat = steam.featured(config.STEAM_COUNTRY)
+        for k, items in feat.items():
+            lists[f"steam_{k}"] = [i["appid"] for i in items]
+        lists["steam_most_played"] = [r["appid"] for r in steam.most_played()]
+    except HttpError as e:
+        _errors(stats, str(e))
+    spy: dict[str, dict] = {}
+    try:
+        for row in steam.steamspy_top("top100in2weeks"):
+            spy[str(row["appid"])] = row
+        lists["steam_top_2weeks_players"] = list(spy)
+    except (HttpError, ValueError) as e:
+        _errors(stats, f"steamspy: {e}")
+    all_ids = list(dict.fromkeys(a for ids in lists.values() for a in ids))
+    known = {r["store_id"]: r for r in db.q(
+        "SELECT id, store_id, detail_fetched_at FROM apps WHERE platform='steam' AND store_id = ANY(%s)", (all_ids,))}
+    for appid in all_ids:
+        k = known.get(appid)
+        if k and k["detail_fetched_at"] and k["detail_fetched_at"] > datetime.now(timezone.utc) - timedelta(days=7) and appid not in spy:
+            continue
+        if stats["details"] >= detail_budget:
+            break
+        try:
+            rec = steam.app_details(appid, config.STEAM_COUNTRY)
+        except HttpError as e:
+            _errors(stats, f"{appid}: {e}")
+            continue
+        if not rec:
+            continue
+        s = spy.get(appid)
+        if s:
+            lo, hi = steam.owners_range(s.get("owners"))
+            rec["installs_min"] = lo
+            rec["metrics"] = {"owners_low": lo, "owners_high": hi, "ccu": s.get("ccu"),
+                              "positive": s.get("positive"), "negative": s.get("negative")}
+        ingest.upsert_app(rec, "steam")
+        stats["details"] += 1
+    for chart, ids in lists.items():
+        app_ids = [r["id"] for r in db.q(
+            "SELECT id, store_id FROM apps WHERE platform='steam' AND store_id = ANY(%s) ORDER BY array_position(%s::text[], store_id)",
+            (ids, ids))]
+        if app_ids:
+            ingest.record_chart("steam", config.STEAM_COUNTRY, chart, "games", app_ids, "steam_store")
+            stats["lists"] += 1
+    return stats
+
+
+@job("steam_catalog", {"trigger": "cron", "day_of_week": "sun", "hour": 10, "minute": 0},
+     "Incremental Steam catalog via IStoreService/GetAppList (only when SCOUT_STEAM_API_KEY is set).", stale_after_h=24 * 8)
+def steam_catalog() -> dict:
+    if not config.STEAM_API_KEY:
+        return {"skipped": True, "reason": "SCOUT_STEAM_API_KEY not set"}
+    since = db.val("SELECT (value->>'since')::bigint FROM kv WHERE key='steam_catalog'")
+    resp = steam.app_list(if_modified_since=since)
+    apps = resp.get("apps", [])
+    n = _enqueue("steam", [str(a["appid"]) for a in apps], "steam_catalog", 7)
+    db.x("INSERT INTO kv(key, value) VALUES ('steam_catalog', %s) ON CONFLICT (key) DO UPDATE SET value=EXCLUDED.value, updated_at=now()",
+         (db.j({"since": int(time.time())}),))
+    return {"changed": len(apps), "queued": n}
+
+
+# =================================================================================== publishers / ads
+@job("app_ads_txt", {"trigger": "cron", "hour": 11, "minute": 0},
+     "Fetches app-ads.txt of developer websites (incl. publisher seeds) for publisher detection.")
+def app_ads_txt(limit: int = 500) -> dict:
+    stats: dict = {"fetched": 0, "with_file": 0}
+    domains: list[str] = []
+    for p in db.q("SELECT domains FROM publishers"):
+        domains += p["domains"] or []
+    for r in db.q("""SELECT DISTINCT website FROM developers d WHERE website IS NOT NULL AND is_game_dev""" ):
+        dom = appads.domain_of(r["website"])
+        if dom:
+            domains.append(dom)
+    fresh = {r["domain"] for r in db.q("SELECT domain FROM app_ads_txt WHERE fetched_at > now() - interval '14 days'")}
+    todo = [d for d in dict.fromkeys(domains) if d not in fresh and d.split(".")[-1] not in ("app",)][:limit]
+    for d in todo:
+        res = appads.fetch_domain(d)
+        db.x("""INSERT INTO app_ads_txt(domain, fetched_at, http_status, lines, variables, sha256, error)
+                VALUES (%s, now(), %s, %s, %s, %s, %s) ON CONFLICT (domain) DO UPDATE SET fetched_at=now(),
+                http_status=EXCLUDED.http_status, lines=EXCLUDED.lines, variables=EXCLUDED.variables,
+                sha256=EXCLUDED.sha256, error=EXCLUDED.error""",
+             (d, res["http_status"], db.j(res["lines"]), db.j(res["variables"]), res["sha256"], res["error"]))
+        stats["fetched"] += 1
+        stats["with_file"] += bool(res["lines"])
+    return stats
+
+
+@job("publishers", {"trigger": "cron", "hour": 11, "minute": 45}, "Recomputes publisher evidence and studio -> publisher links.", group="analyze")
+def publishers_job() -> dict:
+    from .analysis import publishers
+    return publishers.run_all()
+
+
+@job("ads_import", {"trigger": "interval", "hours": 6},
+     "Ad creatives: AdScope database (read-only) + Meta Ad Library API for watched games (needs token).", stale_after_h=7)
+def ads_import() -> dict:
+    stats: dict = {"adscope": 0, "meta": 0, "linked": 0}
+    for r in ad_sources.adscope_ads():
+        cr = ad_sources.adscope_to_creative(r)
+        stats["adscope"] += _save_creative(cr)
+    if config.META_ACCESS_TOKEN:
+        watched = db.q("""SELECT a.id, a.title FROM apps a JOIN list_items li ON li.app_id=a.id
+                          WHERE a.is_game GROUP BY a.id LIMIT 40""")
+        for w in watched:
+            try:
+                for ad in ad_sources.meta_search(search_terms=w["title"], limit=50):
+                    cr = ad_sources.meta_to_creative(ad)
+                    stats["meta"] += _save_creative(cr)
+            except (HttpError, RuntimeError) as e:
+                _errors(stats, str(e))
+                break
+    else:
+        stats["meta_status"] = "blocked: SCOUT_META_ACCESS_TOKEN not set"
+    stats["linked"] = link_ads()
+    return stats
+
+
+def _save_creative(cr: dict) -> int:
+    return db.x(
+        """INSERT INTO ad_creatives(source, source_ad_id, network, advertiser, advertiser_id, format, countries, platforms,
+                                    first_seen, last_seen, media_url, thumb_url, landing_url, title, body, raw)
+           VALUES (%(source)s, %(source_ad_id)s, %(network)s, %(advertiser)s, %(advertiser_id)s, %(format)s, %(countries)s,
+                   %(platforms)s, %(first_seen)s, %(last_seen)s, %(media_url)s, %(thumb_url)s, %(landing_url)s, %(title)s,
+                   %(body)s, %(raw)s)
+           ON CONFLICT (source, source_ad_id) DO UPDATE SET last_seen=EXCLUDED.last_seen, media_url=coalesce(EXCLUDED.media_url, ad_creatives.media_url),
+             thumb_url=coalesce(EXCLUDED.thumb_url, ad_creatives.thumb_url), fetched_at=now()""",
+        {**cr, "raw": db.j(cr.get("raw") or {})},
+    )
+
+
+def link_ads() -> int:
+    """Attach creatives to apps: AdScope game bundle ids / package ids first, then exact advertiser name = app title."""
+    n = db.x("""UPDATE ad_creatives c SET app_id = a.id FROM apps a
+                WHERE c.app_id IS NULL AND ((a.platform='ios' AND a.bundle_id = c.raw->>'ios_bundle_id')
+                   OR (a.platform='android' AND a.store_id = c.raw->>'android_package_id'))""")
+    n += db.x("""UPDATE ad_creatives c SET app_id = a.id FROM apps a
+                 WHERE c.app_id IS NULL AND c.title IS NOT NULL AND lower(a.title) = lower(c.title) AND a.is_game""")
+    return n
+
+
+# =================================================================================== analysis
+@job("tag_refresh", {"trigger": "cron", "hour": 2, "minute": 30}, "Re-applies rule tags to every app (after taxonomy changes).", group="analyze")
+def tag_refresh() -> dict:
+    from .analysis import tags as tagging
+    n = 0
+    with db.conn() as c:
+        tagging.seed(c)
+        for app in c.execute("SELECT * FROM apps WHERE detail_fetched_at IS NOT NULL").fetchall():
+            new = tagging.tags_for(app)
+            with c.transaction():
+                c.execute("DELETE FROM app_tag_sources WHERE app_id=%s AND source='rule'", (app["id"],))
+                for tag, src in new:
+                    c.execute("INSERT INTO app_tag_sources(app_id, tag, source) VALUES (%s,%s,%s) ON CONFLICT DO NOTHING", (app["id"], tag, src))
+                c.execute(f"UPDATE apps SET tags = {tagging.TAGS_EXPR} WHERE id=%s", (app["id"], app["id"]))
+            n += 1
+    return {"apps": n}
+
+
+@job("radar", {"trigger": "cron", "hour": "7,19", "minute": 30}, "Builds the Daily Radar for yesterday and today.", group="analyze", stale_after_h=13)
+def radar_job() -> dict:
+    from .analysis import radar
+    out = {}
+    for d in (date.today() - timedelta(days=1), date.today()):
+        out[str(d)] = radar.build(d)
+    if config.AI_DAILY_DIGEST and config.AI_PROVIDER != "none":
+        from .ai import tasks
+        out["digest"] = tasks.radar_digest(date.today() - timedelta(days=1))
+    return out
+
+
+@job("xray_queue", {"trigger": "interval", "minutes": 2}, "Runs queued X-Ray / Game DNA analyses one at a time.",
+     group="analyze", stale_after_h=1)
+def xray_queue() -> dict:
+    from . import xray
+    done = []
+    for _ in range(3):
+        rid = xray.next_queued()
+        if not rid:
+            break
+        done.append(xray.run(rid))
+    return {"ran": len(done), "results": done}
+
+
+@job("exodus_trackers", {"trigger": "cron", "hour": 12, "minute": 30},
+     "εxodus Privacy tracker lists for top Android games without an X-Ray (needs SCOUT_EXODUS_TOKEN; 150/day).",
+     group="analyze", stale_after_h=48)
+def exodus_trackers(limit: int = 150) -> dict:
+    from . import xray
+    if not config.EXODUS_TOKEN:
+        return {"skipped": True, "reason": "SCOUT_EXODUS_TOKEN not set"}
+    stats: dict = {"imported": 0, "no_report": 0}
+    rows = db.q("""SELECT a.id, a.store_id FROM apps a WHERE a.platform='android' AND a.is_game AND a.status='active'
+                     AND NOT EXISTS (SELECT 1 FROM xray_reports r WHERE r.app_id=a.id AND r.status='done'
+                                     AND r.finished_at > now() - interval '60 days')
+                     AND coalesce((a.extra->>'exodus_checked_at')::timestamptz, 'epoch') < now() - interval '30 days'
+                   ORDER BY a.priority, a.installs_exact DESC NULLS LAST LIMIT %s""", (limit,))
+    if not rows:
+        return stats
+    try:
+        trackers = ad_sources.exodus_trackers()
+    except (HttpError, RuntimeError) as e:
+        _errors(stats, f"tracker list: {e}")
+        return stats
+    for r in rows:
+        try:
+            rid = xray.import_exodus(r["store_id"], r["id"], trackers)
+        except (HttpError, RuntimeError, ValueError) as e:
+            _errors(stats, f"{r['store_id']}: {e}")
+            continue
+        stats["imported" if rid else "no_report"] += 1
+        db.x("UPDATE apps SET extra = extra || jsonb_build_object('exodus_checked_at', now()) WHERE id=%s", (r["id"],))
+    try:
+        from .analysis import publishers
+        publishers.detect_sdk_evidence()
+        publishers.resolve()
+    except Exception:  # noqa: BLE001
+        log.exception("publisher update after exodus failed")
+    return stats
+
+
+@job("ai_tagging", {"trigger": "cron", "hour": 10, "minute": 40}, "AI tags games the keyword rules could not place (40/day).",
+     group="analyze", stale_after_h=48)
+def ai_tagging() -> dict:
+    if config.AI_PROVIDER == "none":
+        return {"skipped": True, "reason": "SCOUT_AI_PROVIDER=none"}
+    from .ai import tasks
+    return tasks.ai_tag(40)
+
+
+@job("opportunities", {"trigger": "cron", "hour": 8, "minute": 0}, "Game Opportunity Engine scores.", group="analyze")
+def opportunities_job() -> dict:
+    from .analysis import opportunity
+    return opportunity.compute()
+
+
+@job("alerts", {"trigger": "interval", "minutes": 10}, "Evaluates alert rules against new events and delivers them.", group="analyze", stale_after_h=1)
+def alerts_job() -> dict:
+    from .analysis import alerts
+    return alerts.evaluate()
+
+
+def _refresh_dev_counts() -> None:
+    db.x("""UPDATE developers d SET app_count = s.apps, game_count = s.games FROM (
+              SELECT developer_id, count(*) AS apps, count(*) FILTER (WHERE is_game) AS games FROM apps GROUP BY 1) s
+            WHERE s.developer_id = d.id AND (d.app_count, d.game_count) IS DISTINCT FROM (s.apps, s.games)""")
+
+
+@job("maintenance", {"trigger": "cron", "hour": 2, "minute": 0}, "Developer counts, old snapshot thinning, VACUUM ANALYZE.", group="system")
+def maintenance() -> dict:
+    _refresh_dev_counts()
+    thinned = db.x("""DELETE FROM app_snapshots WHERE day < current_date - 400 AND extract(isodow FROM day) <> 1""")
+    old_runs = db.x("DELETE FROM job_runs WHERE started_at < now() - interval '60 days'")
+    with db.conn() as c:
+        c.execute("VACUUM ANALYZE")
+    return {"snapshots_thinned": thinned, "job_runs_pruned": old_runs}
+
+
+@job("backup", {"trigger": "cron", "hour": 1, "minute": 30}, "pg_dump (custom format) into data/backups, keeps the newest 5.", group="system")
+def backup() -> dict:
+    pg_dump = shutil.which("pg_dump") or "/opt/homebrew/bin/pg_dump"
+    free_gb = shutil.disk_usage(config.BACKUP_DIR).free / 1e9
+    if free_gb < config.DISK_MIN_FREE_GB:
+        return {"skipped": True, "reason": f"only {free_gb:.1f} GB free"}
+    out = config.BACKUP_DIR / f"aquascout-{datetime.now():%Y%m%d-%H%M}.dump"
+    subprocess.run([pg_dump, "-Fc", "-Z", "6", "-f", str(out), db.url()], check=True, timeout=3600)
+    dumps = sorted(config.BACKUP_DIR.glob("aquascout-*.dump"))
+    for old in dumps[:-5]:
+        old.unlink()
+    return {"file": out.name, "mb": round(out.stat().st_size / 1e6, 1), "kept": min(len(dumps), 5)}

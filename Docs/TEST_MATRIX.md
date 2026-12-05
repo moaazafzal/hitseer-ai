@@ -1,0 +1,41 @@
+# Test matrix
+
+```bash
+.venv/bin/python -m pytest              # offline suite (111 tests); drops + recreates aquascout_test
+.venv/bin/python -m pytest -m live      # 5 live checks against the real stores
+.venv/bin/python scripts/screenshots.py OUT [--dark] [--pages /a,/b]   # UI check in Chrome via Playwright
+```
+
+Last run 2026-12-05: **111 passed** offline, **5 passed** live, every UI page loads without page errors, console
+errors or failed API calls (light mode all pages; dark mode spot-checked on Overview, app page, Pulse, X-Ray report,
+Opportunities).
+
+## Automated
+
+| File | Tests | Covers |
+| --- | --- | --- |
+| `test_parsers.py` | 32 | App Store RSS (partial rows, single-entry feeds, paid / non-game rows), Lookup normalisation and 150-id batching, storefront `market`, reviews RSS, product page (1-5 star histogram as ints, IAP list, info, similar, more by developer), IAP price ranges; Google Play details mapping (store tags, "Varies with device", numeric developer id, histogram, related packages), unparseable pages; app-ads.txt parsing (comments, variables, relationships), domains and registrable domains; Steam appdetails, SteamSpy owner ranges, release dates; developer country from addresses |
+| `test_units.py` | 36 | Store URL / id parsing for tracking (and rejects), rule tags (title, store tags, description-only patterns, business heuristics), tag catalogue integrity, X-Ray SDK categories and ad-account keys, polite HTTP client: robots.txt blocks before any request, 404 / 4xx handling, retries then give-up, per-host circuit breaker isolation, generic User-Agent |
+| `test_db.py` | 23 | Ingest: new full app (events, tags, offer tags, developer, version, snapshot), old releases, partial rows never overwrite, change detection (update, rename, transfer, price), updates without version numbers, Android icon / screenshots / install milestone / monetisation changes, cross-store counterparts, removed and relisted, chart ranks, review de-duplication, App Store page extras; **storefront regression** (KR then US lookup is not a rename or price change; sticky storefront); manual tag removal survives refresh; publisher noisy-OR threshold, store evidence and generic hosts, manual links never overwritten, app-ads.txt manager domain; search filters (stores, type, tags all / any / none, studio country, release window, ratings, installs, both stores, offer tags, studio name) and limits; alerts: event cursor, rank-entry de-duplication per chart, saved-search matches |
+| `test_integration.py` | 16 | X-Ray queue validation (missing file, non-build file, empty folder, bad package, bad source), X-Ray report parsing from a synthetic extractor output (engine, Unity, ABIs, keys, billing version, SDK categories, publisher SDK prefixes, re-parse idempotent) and the publisher link it produces, X-Ray without extractor fails cleanly; εxodus import (skipped without token, newest report, tracker names, 30-day re-check); MCP app references, tool output, `run_sql` (counts, LIKE with %, no access to users / API keys, no writes, one statement only, truncation); REST API: login required, wrong passwords, unknown API routes, CSRF on session writes, roles (viewer, member, admin; duplicate users; weak passwords; other users' lists), API keys (no CSRF, revocation), 40 read endpoints with data, 404s, AI off returns "unavailable", CSV and XLSX exports, tag editing, watchlist items and alert rules end to end, SPA fallback and path traversal |
+| `test_jobs.py` | 4 | Every job schedule is a valid APScheduler trigger; offline jobs (tag_refresh, publishers, radar, opportunities, alerts, xray_queue, ai_tagging) run and are recorded; advisory lock skips overlapping runs; App Store enrichment tries the US storefront once and creates no false change events |
+| `test_live.py` (`-m live`) | 5 | iTunes Lookup and RSS, Google Play details (installs over 1M for a known game), Play robots.txt still allows details and disallows search, Steam appdetails |
+
+## Checked by hand or end to end (not in pytest)
+
+| What | How | Result 2026-12-05 |
+| --- | --- | --- |
+| Every UI page, light mode | `scripts/screenshots.py` over all routes, screenshots reviewed | all OK |
+| Dark mode | same script with `--dark` on 5 pages | all OK |
+| Chart palette | dataviz validator, light and dark | pass (light contrast warning handled by tooltips and table views) |
+| X-Ray on a real build | Rumble Heroes XAPK through the extractor | engine, Unity 2021.3, IL2CPP, SDKs, keys parsed |
+| AI Playground and Idea Lab | live headless Claude Code with the MCP tools | answers grounded in the database; ideas stored |
+| Worker | all 27 jobs scheduled; 25 ran on day one (2 wait for tokens or their time) | ok / skipped with reason |
+| Live collection | 14.4K iOS, 250+ Android, 160 Steam games, 9K studios, 918 chart captures, 12.4K reviews in the first hours | see PROGRESS.md |
+
+## Not covered yet
+
+- Ollama provider (no local model installed); the Claude provider is the tested path.
+- Meta Ad Library and εxodus against the live APIs (need tokens); both are tested against saved responses.
+- LaunchAgents (written and syntax-checked; not installed by the agent: the owner installs them).
+- Webhook delivery to a real endpoint (rule validation is tested; the HTTP post is a plain `httpx.post`).

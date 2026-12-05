@@ -1,0 +1,4 @@
+900	com.applovin.impl
+120	games.voodoo.tinysauce
+80	com.adjust.sdk
+5	com.rollicky.notreal

@@ -1,0 +1,8 @@
+[
+  {"handle": "com.example.boltsort", "app_name": "Bolt Sort Factory", "version_name": "1.0.1", "version_code": "41",
+   "source": "google", "report": 900001, "updated": "2026-11-20T10:00:00Z", "downloads": "50,000+ downloads",
+   "trackers": [12], "permissions": ["android.permission.INTERNET"]},
+  {"handle": "com.example.boltsort", "app_name": "Bolt Sort Factory", "version_name": "1.0.2", "version_code": "42",
+   "source": "google", "report": 900002, "updated": "2026-12-01T10:00:00Z", "downloads": "50,000+ downloads",
+   "trackers": [12, 27, 105, 999], "permissions": ["android.permission.INTERNET", "com.google.android.gms.permission.AD_ID"]}
+]

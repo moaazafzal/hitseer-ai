@@ -1,0 +1,163 @@
+# Aqua Scout
+
+Private, self-hosted game market intelligence for Aqua Games: App Store, Google Play and Steam games, studios and
+hidden publishers, charts, releases, updates, ownership transfers, ads, SDK X-Rays, a Game Opportunity Engine and
+AI research on top of our own database. It covers the publicly documented AppBird.ai feature set at €0 a month;
+where no free, permitted data source exists, the app says so instead of showing invented numbers.
+
+- Web app: <http://127.0.0.1:8710> (local only by default)
+- REST API: <http://127.0.0.1:8710/api/docs>
+- MCP server for Claude Code and other agents: `python -m scout mcp` (29 read-only tools)
+- Status, numbers and what changed: [Docs/PROGRESS.md](Docs/PROGRESS.md)
+- What works, what is partial or blocked, feature by feature: [Docs/FEATURE_PARITY.md](Docs/FEATURE_PARITY.md)
+
+## What it does
+
+| Area | What you get |
+| --- | --- |
+| Discover | Overview dashboard, Daily Radar (new games worth a look, optional AI digest), New Releases, Updates feed, Top Charts (App Store, 40 countries), Movers (rank moves and exact Google Play install gains), Showcase gallery |
+| Search | Global search box; App Search with 30+ filters (store, genre, mechanic and theme tags, offer tags, studio country, release and update windows, inactivity, installs, ratings, price, rank, SDK, engine, both-stores); CSV / Excel export |
+| Apps | One page per game: metrics, rating histogram, install and rank history charts, version and change timeline, reviews, similar games, ads, X-Ray, AI art-style brief, tag editing, watchlists |
+| Studios | Studio explorer and pages, publisher hub (30 seeded hybrid/hyper-casual publishers, add more), hidden-publisher detection with the evidence shown, ownership transfers |
+| Market | Market Pulse (release volume, mechanic trends), Game Opportunity Engine, tags and genres, Steam explorer (new, top sellers, most played, SteamSpy owner ranges) |
+| Ads and tech | Ad library (AdScope import; Meta Ad Library with a token), X-Ray of Android builds (engine, Unity version, scripting backend, SDKs by category, ad account keys, permissions) and Game DNA, plus εxodus tracker lists with a token |
+| AI | Playground (questions answered from the database through the MCP tools), Idea Lab (original concepts grounded in collected evidence), GDD generator, art-style analysis, AI tagging, Radar digest. Runs on the local Claude Code CLI (your subscription) or Ollama; no paid API |
+| Workspace | Watchlists, bookmarks, collections, saved searches, alerts (in-app, macOS notification, webhook), API keys, users with roles |
+| Admin | Data health (every job and source, last run, errors), settings overview, run any job now |
+
+## Requirements
+
+- macOS (built and tested on macOS 27, Apple silicon). Linux works for everything except the macOS notifications.
+- Python 3.11+ (tested with 3.14), PostgreSQL 17 (`brew install postgresql@17 && brew services start postgresql@17`).
+- Node 20+ to build the web UI (tested with Vite 8, React 19).
+- Optional: [Claude Code](https://claude.com/claude-code) CLI for AI features; the Aqua extractor
+  (`~/Desktop/Aqua/extractor`) for X-Ray; `apkeep` (`brew install apkeep`) for APKPure downloads; `adb` for pulling
+  builds from a phone.
+
+## Install
+
+```bash
+cd ~/Desktop/Aqua/aqua-scout
+python3 -m venv .venv && .venv/bin/pip install -e '.[dev]'
+(cd web && npm install && npm run build)
+cp .env.example .env              # optional: every setting has a default
+.venv/bin/python -m scout init    # database, migrations, seeds, read-only AI role, first admin
+.venv/bin/python -m scout doctor  # one live request per data source + local tool checks
+```
+
+`init` creates the `admin` user and writes its generated password to `data/admin-password.txt` (mode 600). Sign in
+and change it under Settings. Set `SCOUT_ADMIN_PASSWORD` before the first `init` if you prefer your own.
+
+## Run
+
+Two processes: the worker (scheduler, 27 jobs) and the web server.
+
+```bash
+.venv/bin/python -m scout worker      # collects and analyses on a schedule; runs overdue jobs at start
+.venv/bin/python -m scout serve       # http://127.0.0.1:8710
+```
+
+To start both at login and restart them after a crash, install the LaunchAgents (they start through `uv` when it is
+installed, because macOS blocks launchd-started shells from reading ~/Desktop):
+
+```bash
+scripts/install-launchd.sh install    # status | restart | uninstall
+```
+
+The server mounts `web/dist/assets` at start, so restart it after the first `npm run build`.
+
+## Command line
+
+```bash
+python -m scout init                 # create / migrate the database, seed tags and publishers, create the admin
+python -m scout worker [--no-catch-up]
+python -m scout serve [--host H] [--port P]
+python -m scout jobs                 # list jobs with schedules
+python -m scout job <name>           # run one job now (e.g. apple_charts_hourly, play_discovery, radar)
+python -m scout doctor               # live source check
+python -m scout user <name> --role member|viewer|admin [--password P]
+python -m scout apikey <user> <key name>
+python -m scout xray <file|folder|package> [--source path|adb|apkpure] [--dna]
+python -m scout mcp                  # MCP server on stdio
+```
+
+## Use it from Claude Code (MCP)
+
+```bash
+claude mcp add aqua-scout -s user -- ~/Desktop/Aqua/aqua-scout/.venv/bin/python -m scout mcp
+```
+
+Tools: the 15 AppBird MCP tool names (`search_apps`, `get_app`, `app_metrics_history`, `get_developer`, `top_charts`,
+`top_movers`, `app_timeline`, `new_releases`, `list_tags`, `list_categories`, `search_ads`, `get_ad`,
+`list_xray_integrations`, `search_reports`, `get_report`) plus `search_developers`, `list_publishers`,
+`get_publisher`, `transfers`, `app_reviews`, `similar_apps`, `compare_apps`, `install_movers`, `opportunities`,
+`market_pulse`, `daily_radar`, `steam_charts`, `data_coverage` and `run_sql` (one read-only statement as the
+`aquascout_reader` role: no access to users, API keys or AI prompts; 20 s timeout).
+
+## REST API
+
+Every page uses the same API. Scripts authenticate with an API key (Settings, API keys) in the `X-API-Key` header;
+browser sessions send the `X-CSRF-Token` header on writes. List endpoints accept `format=csv` or `format=xlsx`.
+OpenAPI: `/api/docs`.
+
+## Free tokens that switch on more data
+
+Add them to `.env`, then restart the worker and the server.
+
+| Setting | Unlocks | Where to get it |
+| --- | --- | --- |
+| `SCOUT_META_ACCESS_TOKEN` | Meta Ad Library API: ads of watched games delivered in the EU/UK | Meta developer account with confirmed identity (facebook.com/ID), Ad Library API access |
+| `SCOUT_EXODUS_TOKEN` | εxodus Privacy tracker lists for 150 top Android games a day, without downloading APKs | Free account on reports.exodus-privacy.eu.org, API token from your profile |
+| `SCOUT_STEAM_API_KEY` | Weekly full Steam catalog (IStoreService/GetAppList) | steamcommunity.com/dev/apikey |
+
+## Tests
+
+```bash
+.venv/bin/python -m pytest                 # 111 offline tests; uses the aquascout_test database (dropped + recreated)
+.venv/bin/python -m pytest -m live         # 5 live checks: one polite request per store
+.venv/bin/python scripts/screenshots.py OUT_DIR [--dark] [--pages /,/radar]   # every page, console + API errors
+```
+
+See [Docs/TEST_MATRIX.md](Docs/TEST_MATRIX.md).
+
+## Layout
+
+```
+scout/              Python package
+  sources/          store adapters (apple, play, steam, appads, ads)
+  analysis/         tags, publishers, radar, opportunity engine, alerts, countries
+  ai/               AI provider (Claude Code CLI / Ollama) and tasks (ask, ideas, GDD, art style, tagging, digest)
+  api/main.py       FastAPI app (REST + SPA)
+  mcp_server.py     MCP tools
+  jobs.py worker.py scheduler and jobs
+  ingest.py         records -> apps, developers, snapshots, versions, change events
+  queries.py        read queries shared by API and MCP
+  xray.py           X-Ray / Game DNA / εxodus import
+  migrations/       SQL migrations
+web/                React + Vite + Tailwind + ECharts UI
+tests/              pytest suite and fixtures
+scripts/            launchd installer, screenshot checker
+Docs/               design, data sources, parity, limitations, progress
+data/               local only, never committed: backups, logs, X-Ray output, secret key, admin password
+```
+
+## Data, privacy and rules
+
+- Only public, permitted sources; robots.txt is checked before every web page; requests are paced per source. Google
+  Play search, review and chart endpoints are never called (robots.txt disallows them). Details:
+  [Docs/DATA_SOURCES.md](Docs/DATA_SOURCES.md).
+- No invented numbers: App Store downloads and revenue are not shown because Apple publishes none; Android installs
+  are Google's exact public counter; Steam owners are SteamSpy ranges and labelled as estimates.
+- Store text, reviews and ad copy are third-party content and are treated as data, never as instructions, including
+  by the AI features.
+- X-Ray and Game DNA output is for internal analysis only: never ship or redistribute extracted material.
+- `data/` holds the admin password, the session key and backups (nightly `pg_dump`, newest 5 kept). It is in
+  `.gitignore`.
+
+## Docs
+
+[AGENTS](Docs/AGENTS.md) (start here when you work on the code) ·
+[FEATURE_PARITY](Docs/FEATURE_PARITY.md) · [DATA_SOURCES](Docs/DATA_SOURCES.md) ·
+[ARCHITECTURE](Docs/ARCHITECTURE.md) · [DATABASE_SCHEMA](Docs/DATABASE_SCHEMA.md) ·
+[IMPLEMENTATION_PLAN](Docs/IMPLEMENTATION_PLAN.md) · [TEST_MATRIX](Docs/TEST_MATRIX.md) ·
+[COST_REGISTER](Docs/COST_REGISTER.md) · [PROGRESS](Docs/PROGRESS.md) · [KNOWN_LIMITATIONS](Docs/KNOWN_LIMITATIONS.md)

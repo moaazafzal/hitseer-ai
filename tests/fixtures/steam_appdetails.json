@@ -1,0 +1,11 @@
+{"4000001": {"success": true, "data": {"type": "game", "name": "Example Rogue", "steam_appid": 4000001, "required_age": 0,
+  "is_free": false, "developers": ["Example Steam Dev"], "publishers": ["Example Pub"], "website": "https://example-steam.dev",
+  "price_overview": {"currency": "USD", "initial": 1999, "final": 1499},
+  "genres": [{"id": "1", "description": "Action"}, {"id": "23", "description": "Indie"}],
+  "categories": [{"id": 2, "description": "Single-player"}],
+  "release_date": {"coming_soon": false, "date": "3 Dec, 2026"},
+  "short_description": "A roguelike.", "about_the_game": "Long text", "header_image": "https://example.invalid/h.jpg",
+  "screenshots": [{"path_full": "https://example.invalid/1.jpg"}],
+  "movies": [{"mp4": {"max": "https://example.invalid/m.mp4"}}],
+  "recommendations": {"total": 321}, "metacritic": {"score": 81}, "platforms": {"windows": true}, "dlc": [1, 2]}},
+ "4000002": {"success": false}}

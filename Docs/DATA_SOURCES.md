@@ -1,0 +1,83 @@
+# Data sources
+
+Every source is public and free. All web requests go through `scout/http.py`: one pacing lane per source, robots.txt
+checked before each web page (cached 24 h), retries with back-off on 429 / 5xx, and a circuit breaker that pauses a
+source (or, for app-ads.txt, a single host) for 30 minutes after 5 exhausted requests in 10 minutes. The
+User-Agent is `AquaScout/1.0 (private game research tool)`: no personal details. Health per source (last success,
+last error, requests today, robots blocks) is on the Data health page.
+
+## In use
+
+| Source key | What | Endpoint | Pacing | Auth | Used by |
+| --- | --- | --- | --- | --- | --- |
+| `itunes_rss` | App Store charts (top free / paid / grossing per country and genre, 100 max) and "new free / new paid" feeds (about 100 newest per storefront), customer reviews (50 per page) | `itunes.apple.com/{cc}/rss/...` (legacy RSS) | 1 request / s | none | apple_charts_hourly, apple_charts_daily, apple_new_apps, apple_reviews |
+| `itunes_api` | Full metadata in batches of 150 ids, developer portfolios, search | `itunes.apple.com/lookup`, `/search` (documented iTunes Search API, about 20 calls / min allowed) | 1 call / 4 s (15 / min) | none | apple_enrich, apple_discovery, apple_dev_watch, cross_store, Track |
+| `apple_web` | Product page extras: IAP price list, 1-5 star rating counts, similar apps, more by developer | `apps.apple.com/{cc}/app/id{id}` (robots.txt allows `/{cc}/app/`) | 1 page / 2 s, robots | none | apple_pages (charted / watched games, 90 per run) |
+| `play_web` | Listing details: exact install counter, ratings, histogram, IAP range, ads flag, developer contact, updated date, screenshots, video; category, games home and studio pages for discovery | `play.google.com/store/apps/details`, `/store/apps/category/*`, `/store/games`, `/store/apps/dev(eloper)` | 1 page / 2 s, robots | none | play_refresh, play_discovery, play_seed_lists, play_dev_watch |
+| `steam_store` | Featured lists (new, top sellers, coming soon, specials), appdetails | `store.steampowered.com/api/featuredcategories`, `/api/appdetails` | 1 request / 1.6 s (about 190 per 5 min; Steam allows about 200), robots | none | steam_daily |
+| `steam_api` | Most played; full catalog (incremental) | `api.steampowered.com/ISteamChartsService/GetMostPlayedGames`, `IStoreService/GetAppList` | 1 / s | catalog needs `SCOUT_STEAM_API_KEY` | steam_daily, steam_catalog |
+| `steamspy` | Owner ranges, CCU, playtime (estimates, labelled as such) | `steamspy.com/api.php` | 1 / 1.2 s, robots | none | steam_daily |
+| `app_ads_txt` | Developers' app-ads.txt files (IAB standard, public by design) for publisher detection | `https://{domain}/app-ads.txt` | 1 / 0.5 s overall, robots, per-host breaker | none | app_ads_txt (500 domains a day) |
+| `meta_api` | Meta Ad Library API: ads delivered in the EU/UK for watched games | `graph.facebook.com/{v}/ads_archive` | 1 / 1.5 s | `SCOUT_META_ACCESS_TOKEN` (free; identity confirmation) | ads_import |
+| `exodus` | εxodus Privacy tracker reports for Play packages, tracker catalogue | `reports.exodus-privacy.eu.org/api/search/{pkg}/details`, `/api/trackers` | 1 / s | `SCOUT_EXODUS_TOKEN` (free account) | exodus_trackers (150 a day) |
+| AdScope DB | The studio's own ad collector (Aqua-Games/ads-scraper), read-only import with its provenance | local Postgres `adscope` | — | local | ads_import |
+| Aqua extractor | Android build analysis (X-Ray, Game DNA) | `~/Desktop/Aqua/extractor/extract.sh detect|all` | one build at a time, disk guard | local | xray_queue |
+| apkeep / adb | Getting an Android build: APKPure download (`apkeep`), or pulling an installed app from the owner's phone (`adb`) | local tools | on request only | none | X-Ray |
+| Claude Code CLI | AI features, on the owner's subscription; API-key variables are stripped so it never bills an API account | local `claude -p` | on request + 2 small daily tasks | owner's login | ai/* |
+| Ollama (optional) | Local model alternative | `127.0.0.1:11434` | — | none | ai/* |
+
+## Deliberately not used
+
+| What | Why |
+| --- | --- |
+| Google Play search (`/store/search`), reviews (`/store/getreviews`), the `/_/` batchexecute RPC used by scraper libraries for search, reviews, top charts and similar lists | Disallowed by play.google.com/robots.txt; Google's terms forbid automated access against robots.txt. Consequence: no Play top charts, no Play review texts, no Play search. Android momentum is measured with exact install gains instead. A live test checks that `/store/search` is still disallowed |
+| facebook.com/ads/library web pages | Disallowed by robots.txt; the official Ad Library API is used instead (token) |
+| TikTok Creative Center / ad library | Disallowed for automation; the research API is for approved researchers only |
+| AppLovin, Mintegral, Unity Ads, ironSource, Moloco creative libraries | Not public |
+| Paid market data (Sensor Tower, data.ai, AppMagic, AppBird itself) | Costs money; bulk-copying another service's data is not allowed |
+| iOS app binaries | FairPlay-encrypted; decrypting needs a jailbroken device and breaks Apple's terms |
+| Download / revenue estimate models | Would be invented numbers |
+
+## Collection schedule (worker)
+
+| Job | When | Notes |
+| --- | --- | --- |
+| apple_charts_hourly | every 60 min | US top free / paid / grossing (Games) |
+| apple_charts_daily | 03:10 | 10 markets x 17 game genres x 3 charts + 30 markets x 3 overall charts = 600 charts |
+| apple_new_apps | 05:00, 17:00 | 175 storefronts x 2 feeds; games kept |
+| apple_enrich | every 20 min | up to 3,000 Lookups per run; new apps first, watched daily, charting every 3 days, others every 10 days; tries the US storefront first for apps seen elsewhere |
+| apple_pages | every 45 min | 90 product pages (charted / watched games, weekly) |
+| apple_discovery | every 30 min | ids found through similar / more-by-developer links |
+| apple_dev_watch | 06:30 | portfolios of starred, watched and publisher-linked studios |
+| apple_reviews | 08:15 | 150 games x US, GB |
+| play_refresh | every 30 min | re-reads tracked Android games (12,000 pages a day budget) |
+| play_discovery | every 60 min | 250 queued packages per run (6,000 a day budget) |
+| play_seed_lists | 04:20 | games home in 10 countries + 17 game category pages (US) = 27 pages |
+| play_dev_watch | 07:00 | studio pages of watched / starred / publisher-linked accounts |
+| cross_store | 06:00 | iOS bundle id to Play package and back |
+| steam_daily | 09:00 | featured lists, most played, details, SteamSpy |
+| steam_catalog | Sun 10:00 | only with `SCOUT_STEAM_API_KEY` |
+| app_ads_txt | 11:00 | 500 developer domains a day, each re-checked after 14 days |
+| publishers | 11:45 | evidence + links |
+| ads_import | every 6 h | AdScope + Meta (token) |
+| exodus_trackers | 12:30 | only with `SCOUT_EXODUS_TOKEN` |
+| tag_refresh | 02:30 | re-applies rule tags |
+| radar | 07:30, 19:30 | yesterday and today, optional AI digest |
+| opportunities | 08:00 | Opportunity Engine |
+| alerts | every 10 min | rule evaluation and delivery |
+| xray_queue | every 2 min | queued X-Ray / DNA runs |
+| ai_tagging | 10:40 | 40 games the rules could not tag |
+| maintenance | 02:00 | studio counts, old snapshot thinning, VACUUM ANALYZE |
+| backup | 01:30 | `pg_dump` custom format into `data/backups`, newest 5 kept |
+
+On start the worker runs every job whose last good run is older than its `stale_after_h` (catch-up), unless started
+with `--no-catch-up`.
+
+## Provenance
+
+- Each change event stores its `source` (for example `itunes_lookup`, `play_details`) and time.
+- App Store records carry the storefront they came from (`apps.extra.market`); titles and prices are compared only
+  within one storefront.
+- Ad creatives keep `source` (`adscope`, `meta`) and the original id; X-Ray reports keep the input and the extractor
+  log; εxodus reports link to the public report.
+- Tags keep their source (`rule`, `store`, `ai`, `manual`), publisher links keep every evidence row with its weight.

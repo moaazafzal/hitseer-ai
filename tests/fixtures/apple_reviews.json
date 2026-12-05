@@ -1,0 +1,8 @@
+{"feed": {"entry": [
+  {"author": {"name": {"label": "player1"}}, "im:rating": {"label": "5"}, "title": {"label": "Great"},
+   "content": {"label": "Love it"}, "im:version": {"label": "1.0.2"}, "id": {"label": "11111"},
+   "updated": {"label": "2026-12-04T10:00:00-07:00"}},
+  {"author": {"name": {"label": "player2"}}, "im:rating": {"label": "2"}, "title": {"label": "Ads"},
+   "content": {"label": "Too many ads"}, "im:version": {"label": "1.0.1"}, "id": {"label": "11112"},
+   "updated": {"label": "2026-12-03T09:00:00-07:00"}}
+]}}

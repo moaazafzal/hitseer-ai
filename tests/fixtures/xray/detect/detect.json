@@ -1,0 +1,32 @@
+{
+  "raw_files": 120, "raw_size": 98765432,
+  "raw_kinds": {"dex": {"files": 2, "size": 9000000}, "image": {"files": 40, "size": 2000000}},
+  "abis": ["arm64-v8a", "armeabi-v7a"],
+  "libs": {"arm64-v8a": ["libil2cpp.so", "libunity.so", "libmain.so"]},
+  "engine": "Unity",
+  "engine_evidence": ["lib:libil2cpp.so", "lib:libunity.so"],
+  "unity": {"version": "6000.0.40f1", "backend": "IL2CPP", "metadata": {"ok": true, "version": 31},
+            "addressables": false, "bundles": 0},
+  "manifest": {
+    "package": "com.example.boltsort", "versionCode": "42", "versionName": "1.0.2", "minSdk": "23", "targetSdk": "35",
+    "permissions": ["android.permission.INTERNET", "com.google.android.gms.permission.AD_ID"],
+    "activities": ["com.unity3d.player.UnityPlayerActivity"], "services": ["a.b.Svc"],
+    "meta_data": {
+      "com.google.android.gms.ads.APPLICATION_ID": "ca-app-pub-1111111111111111~2222222222",
+      "applovin.sdk.key": "TESTKEY123",
+      "com.facebook.sdk.ApplicationId": "fb999000111",
+      "com.google.android.play.billingclient.version": "7.1.1"
+    },
+    "launcher_activity": "com.unity3d.player.UnityPlayerActivity"
+  },
+  "xapk": {"name": "Bolt Sort Factory"},
+  "package": "com.example.boltsort",
+  "sdks": {
+    "AppLovin MAX": ["dex:com.applovin.mediation"],
+    "Google AdMob": ["dex:com.google.android.gms.ads"],
+    "Firebase Analytics": ["meta:com.google.firebase.analytics"],
+    "Adjust": ["dex:com.adjust.sdk"],
+    "DOTween": ["asm:DOTween.dll"]
+  },
+  "dex_top_packages": [["com.applovin.impl", 900], ["games.voodoo.tinysauce", 120]]
+}
