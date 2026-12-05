@@ -51,6 +51,12 @@ def test_description_only_counts_for_specific_patterns():
     assert "stacking" not in found
 
 
+def test_brain_teaser_ignores_character_names():
+    assert "brain_teaser" not in _tags(title="Subway Surfers", summary="Help Jake, Tricky & Fresh escape from the Inspector!")
+    assert "brain_teaser" in _tags(title="Tricky Mind Blow")
+    assert "brain_teaser" in _tags(title="Brain Out", summary="Solve tricky puzzles")
+
+
 def test_business_heuristics():
     assert "hybrid_casual" in _tags(title="Hexa Sort", has_ads=True, has_iap=True, is_game=True)
     assert "hyper_casual" in _tags(title="Hexa Sort", has_ads=True, has_iap=False, is_game=True)

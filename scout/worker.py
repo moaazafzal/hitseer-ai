@@ -28,12 +28,37 @@ def setup_logging(name: str) -> None:
     logging.getLogger("apscheduler").setLevel(logging.WARNING)
 
 
-def overdue_jobs() -> list[str]:
-    last = {r["job"]: r["t"] for r in db.q(
+INTERVAL_KEYS = ("weeks", "days", "hours", "minutes", "seconds")
+
+
+def last_ok_runs() -> dict[str, datetime]:
+    return {r["job"]: r["t"] for r in db.q(
         "SELECT job, max(started_at) AS t FROM job_runs WHERE status IN ('ok','partial','skipped') GROUP BY job")}
-    now = datetime.now(timezone.utc)
+
+
+def overdue_jobs(now: datetime | None = None, last: dict[str, datetime] | None = None) -> list[str]:
+    now = now or datetime.now(timezone.utc)
+    last = last_ok_runs() if last is None else last
     return [name for name, j in JOBS.items()
             if last.get(name) is None or now - last[name] > timedelta(hours=j.stale_after_h)]
+
+
+def resume_times(now: datetime, last: dict[str, datetime], skip: set[str] | frozenset[str] = frozenset()) -> dict[str, datetime]:
+    """First run of each interval job after a (re)start: one interval after its last run, so a restart does not
+    push an hourly or six-hourly job back by a whole interval; shortly after start-up when that time has passed.
+    Jobs in `skip` (the catch-up list), cron jobs and jobs that never ran keep the plain schedule."""
+    out: dict[str, datetime] = {}
+    soon = 0
+    for name, j in JOBS.items():
+        trig = dict(j.schedule)
+        if trig.pop("trigger") != "interval" or name in skip or name not in last:
+            continue
+        due = last[name] + timedelta(**{k: v for k, v in trig.items() if k in INTERVAL_KEYS})
+        if due <= now + timedelta(seconds=30):
+            due = now + timedelta(seconds=30 + 15 * soon)
+            soon += 1
+        out[name] = due
+    return out
 
 
 def main(catch_up: bool = True) -> None:
@@ -45,13 +70,20 @@ def main(catch_up: bool = True) -> None:
         executors={"default": ThreadPoolExecutor(6)},
         job_defaults={"coalesce": True, "max_instances": 1, "misfire_grace_time": 6 * 3600},
     )
+    last, now = last_ok_runs(), datetime.now(timezone.utc)
+    stale = overdue_jobs(now, last) if catch_up else []
+    resume = resume_times(now, last, set(stale)) if catch_up else {}
     for j in JOBS.values():
         trig = dict(j.schedule)
         kind = trig.pop("trigger")
+        if j.name in resume:
+            trig["next_run_time"] = resume[j.name]
         sched.add_job(run_job, kind, args=[j.name, "schedule"], id=j.name, name=j.desc, **trig)
+    if resume:
+        log.info("interval jobs resume: %s", ", ".join(f"{n} {t.astimezone():%H:%M:%S}" for n, t in sorted(resume.items(), key=lambda x: x[1])))
     if catch_up:
         start = datetime.now()
-        for i, name in enumerate(overdue_jobs()):
+        for i, name in enumerate(stale):
             sched.add_job(run_job, "date", args=[name, "catch-up"], id=f"catchup-{name}",
                           run_date=start + timedelta(seconds=5 + i * 20))
             log.info("catch-up queued: %s", name)

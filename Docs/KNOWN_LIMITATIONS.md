@@ -46,7 +46,8 @@ showing invented data.
   many real publisher relationships stay unlinked until more evidence (X-Ray SDKs, app-ads.txt, transfers) arrives.
   Weak evidence is kept and shown as a score.
 - **Rule tags are keyword-based.** They read titles, subtitles, store tags and specific description phrases; AI
-  tagging fills in 40 games a day; manual edits win.
+  tagging fills in 40 games a day; manual edits win. Keywords can still misfire on story text (Subway Surfers'
+  short description mentions "his dog", so it carries the Animals theme); remove such tags by hand on the app page.
 - **AdScope previews expire.** Facebook CDN preview links are signed and expire; the ad card shows a placeholder and
   the landing page link instead.
 - **SteamSpy owner counts are estimates** and are labelled as such.

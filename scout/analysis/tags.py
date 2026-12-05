@@ -53,7 +53,9 @@ TAGS: list[Tag] = [
     Tag("pinball", "Pinball", "mechanic", r"pinball", True),
     Tag("coin_pusher", "Coin Pusher", "mechanic", r"coin (pusher|dozer)", True),
     Tag("physics_puzzle", "Physics / Draw Puzzle", "mechanic", r"draw (to|the|a) |physics puzzle|draw (lines?|puzzle)|brain (out|test)", True),
-    Tag("brain_teaser", "Brain Teaser", "mechanic", r"\bbrain\b|riddle|\biq\b|tricky|logic puzzle", False),
+    # "tricky" only as the first title word or before a puzzle word: Subway Surfers has a character called Tricky.
+    Tag("brain_teaser", "Brain Teaser", "mechanic",
+        r"\bbrain\b|riddle|\biq\b|^tricky\b|tricky (puzzles?|riddles?|questions?|levels?|tests?|brain)|logic puzzle", False),
     Tag("hidden_object", "Hidden Object / Find", "mechanic", r"hidden object|find (the )?(differences?|hidden|it)|spot the difference", True),
     Tag("escape_room", "Escape Room", "mechanic", r"escape room|room escape", True),
     Tag("puzzle", "Puzzle (general)", "mechanic", r"\bpuzzles?\b", False),

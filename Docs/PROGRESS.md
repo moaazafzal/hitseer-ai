@@ -9,22 +9,22 @@ every feature's status is in [FEATURE_PARITY.md](FEATURE_PARITY.md).
 | --- | --- |
 | Web app | <http://127.0.0.1:8710>, user `admin`, password in `data/admin-password.txt` (change it in Settings) |
 | Processes | worker and server running in the background (nohup); LaunchAgents written, not installed yet (owner step) |
-| Tests | 111 offline passed, 5 live passed, all pages checked in Chrome (light; dark spot-checked) |
+| Tests | 114 offline passed, 5 live passed, all pages checked in Chrome (light; dark spot-checked) |
 | Repo | github.com/moaazafzal/aqua-scout (private) |
 
 ## Data after the first collection day
 
 | | Count |
 | --- | --- |
-| iOS games | 14,376 (5,567 with full Lookup details; the rest are queued, 3,000 per 20 minutes) |
-| Android games | 252 with full details; 5,135 packages queued for discovery (250 an hour) |
+| iOS games | 14,376 (8,567 with full Lookup details at 18:15; the rest are queued, 3,000 per 20 minutes) |
+| Android games | 252 with full details; 4,999 packages queued for discovery (250 an hour) |
 | Steam games | 160 |
 | Studios | 8,975 (21 linked to a publisher with evidence) |
 | Chart captures | 918 in the first 24 h (600 a day + US hourly) |
 | App Store reviews | 12,416 |
 | Ad creatives | 1,318 from AdScope (410 linked to tracked games) |
 | Change events | 17,057 (first seen, new releases; updates and transfers start once apps are seen twice) |
-| Database | 164 MB; first nightly backup taken; 23 GB disk free |
+| Database | 182 MB; first nightly backup taken; 22 GB disk free |
 
 ## Log
 
@@ -49,6 +49,14 @@ every feature's status is in [FEATURE_PARITY.md](FEATURE_PARITY.md).
   and local prices looked like 303 renames and 372 price changes. Deleted those events (note in table `kv`,
   key `cleanup_2026_12_05`), made the lookup storefront sticky, compare titles and prices only within one
   storefront, and switch apps once to the US storefront when they are sold there. Regression tests added.
+- Fixed after the UI review: studio game counts were refreshed only by the nightly jobs, so 5,565 new studios showed
+  "Games 0" (counts are now refreshed after every collection job, about 80 ms); the brain-teaser rule matched the
+  word "tricky" anywhere, which tagged Subway Surfers (character "Tricky") as a brain teaser (now only as the first
+  title word or before a puzzle word).
+- Worker restarts reset every interval timer, so the hourly Play discovery and the 6-hourly ads import waited a
+  whole interval after each restart (Play discovery last ran 17:27, next would have been 19:13). Interval jobs now
+  resume one interval after their last run. Verified live: run 57 of App Store enrichment (US-first fix) moved 1,980
+  apps to the US storefront, updated 3,000 and created 0 rename or price events.
 - Added: εxodus tracker import job (needs a free token), promo video links on app pages, apkeep check in `doctor`,
   `.env.example`, LaunchAgent installer, test suite, docs.
 

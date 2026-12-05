@@ -397,6 +397,9 @@ def data_coverage() -> str:
     h = queries.admin_health()
     return _out({
         "counts": queries.overview(),
+        "count_notes": "ios / android / steam = every tracked store listing (collectors keep games, so nearly all are "
+                       "games; apps tracked by hand are the exception); games = listings marked as games; enriched = "
+                       "listings with full store details; snapshot_days = days of daily history so far",
         "charts": queries.chart_options()[:120],
         "sources": [{k: s.get(k) for k in ("source", "last_ok_at", "last_error_at", "last_error", "ok_count", "error_count")}
                     for s in h["sources"]],

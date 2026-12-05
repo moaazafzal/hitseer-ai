@@ -78,7 +78,10 @@ point `SCOUT_DATA_DIR` at a temporary folder so they never touch `data/admin-pas
   users care about.
 - **Tags.** `app_tag_sources` keeps every tag with its source (`rule`, `store`, `ai`, `manual`, `manual_remove`).
   `apps.tags` is derived with `analysis.tags.TAGS_EXPR` (union minus manual removals). Use that expression whenever
-  tags are recomputed.
+  tags are recomputed. After changing a rule pattern, run `python -m scout job tag_refresh` (nightly otherwise) and
+  check the affected apps first (a bare word like "tricky" matched a character name).
+- **Derived counts.** `developers.game_count` / `app_count` come from `jobs._refresh_dev_counts()`, called at the end
+  of every collection job and nightly; a new job that inserts apps should call it too.
 - **Publishers.** Evidence rows (`publisher_evidence`) with weights; `publishers.resolve()` links a studio when
   `1 - Π(1 - w) >= 0.7`. Manual links (`developers.extra.publisher_manual`) are never overwritten.
 - **Jobs** return a stats dict; `errors` makes the run `partial`, `skipped` marks it skipped with a reason (for
@@ -105,6 +108,9 @@ point `SCOUT_DATA_DIR` at a temporary folder so they never touch `data/admin-pas
 ## Gotchas
 
 - mcp SDK 2.x renamed FastMCP: use `from mcp.server.mcpserver import MCPServer`.
+- APScheduler interval triggers count from scheduler start. `worker.resume_times()` sets each interval job's
+  first `next_run_time` from its last run in `job_runs`; keep that when changing the worker, or every restart
+  delays the hourly / six-hourly collectors by a full interval.
 - `run_sql` executes the SQL as a prepared statement (one statement only), as `aquascout_reader`, in a read-only
   transaction with a 20 s timeout.
 - Headless Claude runs with `--setting-sources local --strict-mcp-config --disable-slash-commands

@@ -224,6 +224,7 @@ def apple_enrich(limit: int = 3000) -> dict:
                     ingest.mark_removed(r["id"], "itunes_lookup")
                 db.x("UPDATE apps SET extra = extra || %s, detail_fetched_at = coalesce(detail_fetched_at, now() - interval '9 days') WHERE id=%s",
                      (db.j({"lookup_miss": miss}), r["id"]))
+    _refresh_dev_counts()
     return stats
 
 
@@ -282,6 +283,7 @@ def apple_discovery(limit: int = 600) -> dict:
                 stats["not_found"] += 1
             db.x("UPDATE discovery_queue SET attempts=attempts+1, last_try_at=now(), outcome=%s WHERE platform='ios' AND store_id=%s",
                  (outcome, sid))
+    _refresh_dev_counts()
     return stats
 
 
@@ -370,6 +372,7 @@ def play_refresh() -> dict:
                 stats["removed"] += 1
         elif not rec.get("error"):
             stats["fetched"] += 1
+    _refresh_dev_counts()
     return stats
 
 
@@ -393,6 +396,7 @@ def play_discovery() -> dict:
             stats["games"] += outcome == "game"
         db.x("UPDATE discovery_queue SET attempts=attempts+1, last_try_at=now(), outcome=%s WHERE platform='android' AND store_id=%s",
              (outcome, r["store_id"]))
+    _refresh_dev_counts()
     return stats
 
 
@@ -513,6 +517,7 @@ def steam_daily(detail_budget: int = 160) -> dict:
         if app_ids:
             ingest.record_chart("steam", config.STEAM_COUNTRY, chart, "games", app_ids, "steam_store")
             stats["lists"] += 1
+    _refresh_dev_counts()
     return stats
 
 
@@ -716,7 +721,7 @@ def _refresh_dev_counts() -> None:
             WHERE s.developer_id = d.id AND (d.app_count, d.game_count) IS DISTINCT FROM (s.apps, s.games)""")
 
 
-@job("maintenance", {"trigger": "cron", "hour": 2, "minute": 0}, "Developer counts, old snapshot thinning, VACUUM ANALYZE.", group="system")
+@job("maintenance", {"trigger": "cron", "hour": 2, "minute": 0}, "Developer counts (also refreshed after each collection job), old snapshot thinning, VACUUM ANALYZE.", group="system")
 def maintenance() -> dict:
     _refresh_dev_counts()
     thinned = db.x("""DELETE FROM app_snapshots WHERE day < current_date - 400 AND extract(isodow FROM day) <> 1""")

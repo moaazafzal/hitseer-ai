@@ -13,7 +13,7 @@ The plan started from the owner's brief ("Can we build our own AppBird.ai for â‚
 | 3. Web app | 32 routes: discover, search, app / studio / publisher pages, market, ads, X-Ray, AI, workspace, admin; light and dark themes; CSV / XLSX exports | all pages checked in Chrome |
 | 4. API, MCP, AI | REST API with roles, CSRF and API keys; MCP server with the 15 AppBird tool names + 14 more; headless Claude Code (subscription, no API billing) for ask, ideas, GDD, art style, tagging, digest | live-checked |
 | 5. X-Ray | Aqua extractor integration (upload, path, adb, APKPure), SDK categories, ad-account keys, Game DNA, Îµxodus import | real XAPK analysed |
-| 6. Quality and handoff | 111 offline + 5 live tests, page screenshot checker, docs, LaunchAgent installer, private repo | this repo |
+| 6. Quality and handoff | 114 offline + 5 live tests, page screenshot checker, docs, LaunchAgent installer, private repo | this repo |
 
 ## Next
 

@@ -75,3 +75,32 @@ def test_apple_enrich_prefers_the_us_storefront(clean, monkeypatch):
     db.x("UPDATE apps SET detail_fetched_at = now() - interval '11 days'")
     jobs.apple_enrich()
     assert sorted(calls) == ["kr", "us"] and db.val("SELECT count(*) FROM app_events WHERE kind IN ('title_change', 'price_change')") == 0
+
+
+def test_collection_jobs_refresh_studio_counts(clean, monkeypatch):
+    # Studio game counts used to wait for the nightly maintenance job, so new studios showed "Games 0" all day.
+    from scout import jobs
+    ingest.upsert_app(ios_record())
+    ingest.upsert_app(ios_record(store_id="6700000002", bundle_id="com.example.two", title="Hexa Stack"))
+    db.x("UPDATE developers SET game_count = 0, app_count = 0")
+    monkeypatch.setattr(jobs.apple, "lookup", lambda ids, country="us": [])
+    jobs.apple_enrich()
+    assert db.q1("SELECT game_count, app_count FROM developers WHERE name='Example Studio' AND platform='ios'") == {
+        "game_count": 2, "app_count": 2}
+
+
+def test_interval_jobs_resume_their_cadence_after_a_restart():
+    # A restart used to start every interval timer from zero: the hourly Play discovery waited a full hour again.
+    from datetime import datetime, timezone
+
+    from scout import worker
+    now = datetime(2026, 12, 5, 18, 0, tzinfo=timezone.utc)
+    last = {"play_discovery": now - timedelta(minutes=40), "apple_enrich": now - timedelta(minutes=50),
+            "ads_import": now - timedelta(hours=1), "radar": now - timedelta(hours=1)}
+    out = worker.resume_times(now, last)
+    assert out["play_discovery"] == now + timedelta(minutes=20)       # one interval after the last run
+    assert out["ads_import"] == now + timedelta(hours=5)
+    assert now < out["apple_enrich"] <= now + timedelta(minutes=1)    # overdue: shortly after start-up
+    assert "radar" not in out and "alerts" not in out                 # cron job; never ran
+    assert "apple_enrich" not in worker.resume_times(now, last, {"apple_enrich"})  # catch-up list wins
+    assert worker.overdue_jobs(now, {name: now for name in JOBS}) == []
