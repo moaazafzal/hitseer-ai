@@ -62,7 +62,7 @@ export function Playground() {
       <Card title="Use it from Claude Code, Codex or any MCP client">
         <div className="text-[13px] space-y-2">
           <p>{BRAND} is also an MCP server with 29 read-only tools (the same 15 names as AppBird's MCP, plus publishers, transfers, opportunities, radar, install movers and read-only SQL). Add it to Claude Code:</p>
-          <pre className="bg-surface-2 rounded-lg p-3 text-[12px] overflow-auto">claude mcp add hitvane -s user -- {"<repo>"}/.venv/bin/python -m scout mcp</pre>
+          <pre className="bg-surface-2 rounded-lg p-3 text-[12px] overflow-auto">claude mcp add hitseer -s user -- {"<repo>"}/.venv/bin/python -m scout mcp</pre>
           <p className="text-ink-2">See Settings & API for the exact path and REST examples.</p>
         </div>
       </Card>

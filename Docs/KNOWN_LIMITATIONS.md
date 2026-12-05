@@ -1,6 +1,6 @@
 # Known limitations
 
-What Hitvane cannot do, or does only partly, and why. The UI states these limits where they apply instead of
+What HitSeer AI cannot do, or does only partly, and why. The UI states these limits where they apply instead of
 showing invented data.
 
 ## Data that does not exist for free
@@ -54,7 +54,7 @@ showing invented data.
 - **Ad media links expire.** Meta, TikTok and Google sign their creative URLs for a few days. The AdScope captures
   end on 2026-08-24, so none of their previews load any more: cards show the ad text, "media link expired <date>"
   and a link to the ad on the network's public ad library (Meta and TikTok keep ads there for about a year). Fresh
-  creatives need a new AdScope run or the free Meta Ad Library token. Hitvane does not store media files.
+  creatives need a new AdScope run or the free Meta Ad Library token. HitSeer AI does not store media files.
 - **Upcoming games.** App Store pre-orders and Steam "coming soon" pages carry an announced date. They are listed
   under New Releases → Upcoming and never counted as releases; the date can still move.
 - **Movers with little history.** Until a chart has a capture old enough for the chosen window, Movers compares

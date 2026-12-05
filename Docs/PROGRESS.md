@@ -1,6 +1,6 @@
 # Progress
 
-## Status (2026-12-05, night)
+## Status (2026-12-06)
 
 Version 1.0 is built, tested and collecting. Phases 0-6 of [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md) are done;
 every feature's status is in [FEATURE_PARITY.md](FEATURE_PARITY.md).
@@ -8,9 +8,10 @@ every feature's status is in [FEATURE_PARITY.md](FEATURE_PARITY.md).
 | | |
 | --- | --- |
 | Web app | <http://127.0.0.1:8710>, user `admin`, password in `data/admin-password.txt` (change it in Settings) |
-| Processes | worker (28 jobs) and server running in the background (nohup); LaunchAgents written, not installed yet (owner step) |
-| Tests | 137 offline passed, 5 live passed; all 31 page views load in Chrome with no console or API errors |
-| Repo | github.com/moaazafzal/hitvane (private) |
+| Processes | worker (29 jobs) and server running in the background (nohup); LaunchAgents written, not installed yet (owner step) |
+| Remote access | launcher live at <https://hitseer-ai.web.app> (Firebase Spark, no billing); Cloudflare tunnel not started yet (owner's go), so it says "not set up yet" |
+| Tests | 143 offline passed, 5 live passed; all 31 page views load in Chrome with no console or API errors |
+| Repo | github.com/moaazafzal/hitseer-ai (private) |
 
 ## Data after the first collection day (22:30)
 
@@ -29,6 +30,20 @@ every feature's status is in [FEATURE_PARITY.md](FEATURE_PARITY.md).
 | Database | first nightly backup taken; see Data health for the current size |
 
 ## Log
+
+### 2026-12-06
+
+- **Renamed to HitSeer AI** (owner: "Hitvane is not good", wanted a "<Name> AI" name nobody uses). About 40
+  candidates checked (web, stores, GitHub, US trademarks via Trademarkia, whois); Hitseer had no product, no exact
+  mark and free .ai / .com domains. Details and rejected names in [AGENTS.md](AGENTS.md#name). Display name, API
+  title, User-Agent (`HitSeerAI/1.0`), LaunchAgent labels (`com.hitseer.*`), package names and the repo
+  (`moaazafzal/hitseer-ai`) changed; internal code names stay.
+- **Remote access** (owner: "live this application on Firebase"): the app keeps running on the Mac; a free Firebase
+  Hosting page at a fixed address (project `hitseer-ai`, Spark plan, no billing account) forwards to a Cloudflare
+  quick tunnel, and the new `remote_publish` job republishes the tunnel address when it changes. Hardening for
+  remote visitors: security headers, Secure cookies and HSTS over https, sign-in limits per visitor and overall,
+  API docs and X-Ray of Mac files / adb local-only, gzip. 10 new tests. Setup, security and limits:
+  [REMOTE_ACCESS.md](REMOTE_ACCESS.md).
 
 ### 2026-12-05
 
@@ -94,11 +109,14 @@ every feature's status is in [FEATURE_PARITY.md](FEATURE_PARITY.md).
 
 ## Open
 
-1. Owner: `scripts/install-launchd.sh install` (auto-start at login, restart on crash).
+1. Owner: start remote access (`scripts/remote.sh start`, then `scripts/remote.sh publish`), check
+   <https://hitseer-ai.web.app> from a phone, change the admin password before sharing the link
+   ([REMOTE_ACCESS.md](REMOTE_ACCESS.md)). Then `scripts/install-launchd.sh install` (worker, server and tunnel start
+   at login and restart on crash).
 2. Owner: free tokens for Meta Ad Library, εxodus, Steam (see README).
 3. Review Movers / Opportunities once 7-14 days of history exist (Movers already works on hours of history).
 4. Test data left in the live database from API checks: list "Test watch" with Royal Match iOS, alert rule "Watch
    updates", saved search "sort games", manual tag `match3` on Royal Match iOS, API key "test", AI ideas 1-3. Delete
    them in the UI when no longer useful.
-5. Before any public launch under the Hitvane name: EUIPO / WIPO / USPTO search by a professional (the rename check
+5. Before any public launch under the HitSeer AI name: EUIPO / WIPO / USPTO search by a professional (the rename check
    was a desk check).

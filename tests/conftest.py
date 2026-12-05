@@ -29,6 +29,10 @@ os.environ.update({
     "SCOUT_AI_DAILY_DIGEST": "false",
     "SCOUT_MACOS_NOTIFICATIONS": "false",
     "SCOUT_SECRET_KEY": "test-secret-key-not-for-production",
+    # The owner's .env must not switch remote access on inside tests.
+    "SCOUT_REMOTE_ENABLED": "false",
+    "SCOUT_FIREBASE_PROJECT": "",
+    "SCOUT_FIREBASE_ACCOUNT": "",
 })
 
 # Tables holding collected data; seeds (tags, publishers), users and migrations survive between tests.

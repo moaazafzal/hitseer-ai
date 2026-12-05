@@ -1,6 +1,9 @@
 # Remote access (Firebase launcher + Cloudflare tunnel)
 
-Hitvane runs on the owner's Mac: database, worker, X-Ray and AI all need it. Remote access lets the team open it
+This install: Firebase project `hitseer-ai` (Spark plan, owner's Google account), launcher at
+<https://hitseer-ai.web.app>. Deployed 2026-12-06; the tunnel waits for the owner's go (see Status below).
+
+HitSeer AI runs on the owner's Mac: database, worker, X-Ray and AI all need it. Remote access lets the team open it
 from anywhere at one fixed address without moving anything to a paid server.
 
 ```
@@ -27,7 +30,7 @@ browser ──> https://<project-id>.web.app        Firebase Hosting (free Spark
 | --- | --- |
 | Launcher page | `deploy/firebase/public/index.html` (`{{BRAND}}` is filled in at deploy), `firebase.json` (no-store for `endpoint.json`, noindex, security headers) |
 | Publisher | `scout/remote.py`, job `remote_publish` in `scout/jobs.py` (every 2 min, does nothing unless `SCOUT_REMOTE_ENABLED=true`) |
-| Tunnel | `scripts/remote.sh start|stop|restart|status|publish|run`; LaunchAgent `tunnel` from `scripts/install-launchd.sh install` when remote access is on |
+| Tunnel | `scripts/remote.sh start|stop|restart|status|publish|page|run` (`page` redeploys the launcher itself, keeping the last address); LaunchAgent `tunnel` from `scripts/install-launchd.sh install` when remote access is on |
 | Hardening | `scout/api/main.py` (`EdgeMiddleware`, login limits, X-Ray guard, `/api/healthz` CORS) |
 | Settings | `.env`: `SCOUT_REMOTE_ENABLED`, `SCOUT_FIREBASE_PROJECT`, `SCOUT_FIREBASE_ACCOUNT`, `SCOUT_TUNNEL_METRICS` (default `127.0.0.1:8711`), `SCOUT_FIREBASE_BIN`, `SCOUT_REMOTE_ORIGINS` (default: the two Firebase addresses) |
 
@@ -39,7 +42,7 @@ The deploy copy is built in `data/firebase/` (never committed). cloudflared repo
 1. Tools: `brew install cloudflared firebase-cli` (or `npm i -g firebase-tools`).
 2. Firebase CLI login with the Google account that owns the project: `firebase login` (check with
    `firebase login:list`).
-3. Project on the free Spark plan: `firebase projects:create <project-id> --display-name "Hitvane"`, or in the
+3. Project on the free Spark plan: `firebase projects:create <project-id> --display-name "HitSeer AI"`, or in the
    Firebase console. Do not upgrade to Blaze and do not link a billing account: Hosting for this page is free.
 4. `.env` (never committed):
    ```
@@ -82,10 +85,20 @@ with the lowest role that works (viewer, member), and remove accounts that are n
   download, or on the Mac.
 - **The Mac must be on and awake.** Disable sleep on power (System Settings > Battery/Energy) if the team relies on it.
 
+## Status (2026-12-06)
+
+- Done: project `hitseer-ai` created on the Spark plan, launcher deployed and checked in Chrome (it shows "Not set up
+  yet" because no tunnel address was published), `.env` has `SCOUT_REMOTE_ENABLED=true` and
+  `SCOUT_FIREBASE_PROJECT=hitseer-ai`, worker and server restarted (29 jobs; `remote_publish` skips with "no tunnel").
+- Waiting for the owner: starting the tunnel (`scripts/remote.sh start`, then `scripts/remote.sh publish`). The agent
+  did not start it: making the Mac's server reachable from the internet needs the owner's explicit go.
+- Then: open <https://hitseer-ai.web.app> from a phone on mobile data, sign in, change the admin password, and
+  install the LaunchAgents so the tunnel survives reboots.
+
 ## Turning it off
 
 `SCOUT_REMOTE_ENABLED=false` in `.env`, `scripts/remote.sh stop` (or `scripts/install-launchd.sh install` again, which
-then leaves the tunnel out, and `launchctl bootout gui/$(id -u)/com.hitvane.tunnel`), restart the worker. The launcher
+then leaves the tunnel out, and `launchctl bootout gui/$(id -u)/com.hitseer.tunnel`), restart the worker. The launcher
 then says the Mac is offline. To take the page down too: `firebase hosting:disable --project <project-id>`.
 
 ## Troubleshooting

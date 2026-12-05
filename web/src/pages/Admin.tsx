@@ -127,7 +127,7 @@ curl -H "X-API-Key: sk_scout_…" "http://127.0.0.1:8710/api/apps?tags=sorting&f
             <div className="text-[13px] space-y-2">
               <p>29 read-only tools over stdio: search_apps, get_app, app_metrics_history, get_developer, top_charts, top_movers, app_timeline, new_releases, list_tags, list_categories, search_ads, get_ad, list_xray_integrations, search_reports, get_report, plus search_developers, list_publishers, get_publisher, transfers, app_reviews, similar_apps, compare_apps, install_movers, opportunities, market_pulse, daily_radar, steam_charts, data_coverage and run_sql (read-only role).</p>
               <pre className="bg-surface-2 rounded-lg p-3 text-[12px] overflow-auto">{`# Claude Code
-claude mcp add hitvane -s user -- ${repo}/.venv/bin/python -m scout mcp
+claude mcp add hitseer -s user -- ${repo}/.venv/bin/python -m scout mcp
 
 # Any MCP client (JSON config)
 {"mcpServers": {"scout": {"command": "${repo}/.venv/bin/python", "args": ["-m", "scout", "mcp"], "cwd": "${repo}"}}}`}</pre>

@@ -7,6 +7,7 @@
 #   scripts/remote.sh restart   stop + start (the address changes; the worker republishes it within 2 minutes)
 #   scripts/remote.sh status    tunnel address, last published address and launcher URL
 #   scripts/remote.sh publish   publish the current address now (the worker's remote_publish job does it every 2 min)
+#   scripts/remote.sh page      deploy the launcher page itself (first setup, or after changing deploy/firebase)
 #   scripts/remote.sh run       run cloudflared in the foreground (what the LaunchAgent runs)
 set -euo pipefail
 
@@ -65,7 +66,7 @@ from scout import config, remote
 host = remote.tunnel_hostname()
 print("tunnel address:   ", f"https://{host}" if host else "none (cloudflared does not answer on " + config.TUNNEL_METRICS + ")")
 last = remote.last_published()
-print("published address:", last.get("url") or "none", f"({last.get(\"published_at\")})" if last else "")
+print("published address:", last.get("url") or "none", "(" + str(last.get("published_at")) + ")" if last else "")
 print("launcher:         ", f"https://{config.FIREBASE_PROJECT}.web.app" if config.FIREBASE_PROJECT else "SCOUT_FIREBASE_PROJECT not set")
 print("remote access:    ", "on" if config.REMOTE_ENABLED else "off (SCOUT_REMOTE_ENABLED=false)")
 '
@@ -73,8 +74,11 @@ print("remote access:    ", "on" if config.REMOTE_ENABLED else "off (SCOUT_REMOT
   publish)
     cd "$ROOT" && "$PY" -c 'import json; from scout import remote; print(json.dumps(remote.publish(force=True), indent=2))'
     ;;
+  page)
+    cd "$ROOT" && "$PY" -c 'import json; from scout import remote; print(json.dumps(remote.deploy_page(), indent=2))'
+    ;;
   *)
-    echo "usage: $0 start|stop|restart|status|publish|run" >&2
+    echo "usage: $0 start|stop|restart|status|publish|page|run" >&2
     exit 2
     ;;
 esac

@@ -1,4 +1,4 @@
-# Hitvane
+# HitSeer AI
 
 Read [Docs/AGENTS.md](Docs/AGENTS.md) before changing anything: it is the tool-neutral handoff (rules, code map, how
 to run and test, gotchas). Current state and numbers: [Docs/PROGRESS.md](Docs/PROGRESS.md).

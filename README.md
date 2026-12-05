@@ -1,14 +1,15 @@
-# Hitvane
+# HitSeer AI
 
 Private, self-hosted game market intelligence for Aqua Games: App Store, Google Play and Steam games, studios and
 hidden publishers, charts, releases, updates, ownership transfers, ads, SDK X-Rays, a Game Opportunity Engine and
 AI research on top of our own database. It covers the publicly documented AppBird.ai feature set at €0 a month;
 where no free, permitted data source exists, the app says so instead of showing invented numbers.
 
-Formerly "Aqua Scout" (renamed 2026-12-05; code names such as the `scout` package and the `aquascout` database
-are unchanged, see [Docs/AGENTS.md](Docs/AGENTS.md#name)).
+Formerly "Aqua Scout" and, for a day, "Hitvane" (renamed 2026-12-06; code names such as the `scout` package and
+the `aquascout` database are unchanged, see [Docs/AGENTS.md](Docs/AGENTS.md#name)).
 
-- Web app: <http://127.0.0.1:8710> (local only by default)
+- Web app: <http://127.0.0.1:8710> on the Mac; from anywhere: <https://hitseer-ai.web.app> once the tunnel runs
+  ([remote access](Docs/REMOTE_ACCESS.md))
 - REST API: <http://127.0.0.1:8710/api/docs>
 - MCP server for Claude Code and other agents: `python -m scout mcp` (29 read-only tools)
 - Status, numbers and what changed: [Docs/PROGRESS.md](Docs/PROGRESS.md)
@@ -79,6 +80,7 @@ the tunnel address whenever it changes. Off by default; setup, security and limi
 ```bash
 scripts/remote.sh start      # tunnel up (status | publish | restart | stop)
 scripts/remote.sh publish    # point the launcher at it now (the worker does it every 2 minutes)
+scripts/remote.sh page       # redeploy the launcher page itself after changing deploy/firebase
 ```
 
 ## Command line
@@ -99,7 +101,7 @@ python -m scout mcp                  # MCP server on stdio
 ## Use it from Claude Code (MCP)
 
 ```bash
-claude mcp add hitvane -s user -- ~/Desktop/Aqua/aqua-scout/.venv/bin/python -m scout mcp
+claude mcp add hitseer -s user -- ~/Desktop/Aqua/aqua-scout/.venv/bin/python -m scout mcp
 ```
 
 Tools: the 15 AppBird MCP tool names (`search_apps`, `get_app`, `app_metrics_history`, `get_developer`, `top_charts`,

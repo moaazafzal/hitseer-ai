@@ -3,7 +3,7 @@
 Every source is public and free. All web requests go through `scout/http.py`: one pacing lane per source, robots.txt
 checked before each web page (cached 24 h), retries with back-off on 429 / 5xx, and a circuit breaker that pauses a
 source (or, for app-ads.txt, a single host) for 30 minutes after 5 exhausted requests in 10 minutes. The
-User-Agent is `Hitvane/1.0 (private game research tool)`: no personal details. Health per source (last success,
+User-Agent is `HitSeerAI/1.0 (private game research tool)`: no personal details. Health per source (last success,
 last error, requests today, robots blocks) is on the Data health page.
 
 ## In use

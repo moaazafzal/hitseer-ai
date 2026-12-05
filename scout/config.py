@@ -45,7 +45,7 @@ XRAY_DIR = DATA_DIR / "xray"
 LOG_DIR = DATA_DIR / "logs"
 HOST = _env("SCOUT_HOST", "127.0.0.1")
 PORT = _int("SCOUT_PORT", 8710)
-BRAND = "Hitvane"  # product name shown in the UI, API, prompts and notifications (web side: web/src/brand.ts)
+BRAND = "HitSeer AI"  # product name shown in the UI, API, prompts and notifications (web side: web/src/brand.ts)
 USER_AGENT = _env("SCOUT_USER_AGENT", f"{BRAND.replace(' ', '')}/1.0 (private game research tool)")
 DISK_MIN_FREE_GB = _float("SCOUT_DISK_MIN_FREE_GB", 5.0)
 

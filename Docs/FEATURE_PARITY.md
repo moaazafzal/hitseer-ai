@@ -1,4 +1,4 @@
-# Feature parity: AppBird.ai feature set vs Hitvane
+# Feature parity: AppBird.ai feature set vs HitSeer AI
 
 Scope: every feature in the planning inventory ("Can we build our own AppBird.ai for €0?", 2026-12-05), which lists
 AppBird's publicly documented features (pricing comparison, product pages, API and MCP docs). AppBird's logged-in
@@ -18,7 +18,7 @@ Where: UI path, `API` = REST route, `MCP` = tool name. Tests name the pytest fil
 
 ## 1. Feature inventory
 
-| # | Feature | Status | How Hitvane does it | Where | Tests |
+| # | Feature | Status | How HitSeer AI does it | Where | Tests |
 | --- | --- | --- | --- | --- | --- |
 | 1 | New game discovery | DONE (iOS, Steam) · PARTIAL (Android) | App Store "new free / new paid" feeds on all 175 storefronts twice a day (about 100 newest per feed), Steam new releases daily. Google Play has no permitted new-releases feed: Android games are found through category pages, the games home, related links, iOS bundle ids and studio pages. Announced games with a future date (App Store pre-orders, Steam coming soon) are listed under Upcoming and never counted as releases | `/new`, `/radar`; API `/api/feeds/new`; MCP `new_releases` | test_db, test_jobs |
 | 2 | New app discovery (non-games) | PARTIAL | Collectors keep games only, on purpose (25K+ non-game rows per run are skipped). Any app can still be tracked by URL and searched with type "apps" | Track box, `/search?type=apps` | test_db (type filter) |
@@ -121,7 +121,7 @@ key (`/apps/ios/<id>`, `/apps/android/<package>`).
 
 ## 4. AppBird MCP tool names
 
-| AppBird tool | Hitvane | Notes |
+| AppBird tool | HitSeer AI | Notes |
 | --- | --- | --- |
 | search_apps | DONE | same filters as App Search |
 | get_app | DONE | |

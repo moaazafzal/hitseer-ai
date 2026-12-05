@@ -1,5 +1,5 @@
 #!/bin/bash
-# Run the Hitvane worker and web server as macOS LaunchAgents: start at login, restart after a crash. With
+# Run the HitSeer AI worker and web server as macOS LaunchAgents: start at login, restart after a crash. With
 # SCOUT_REMOTE_ENABLED=true in .env a third agent keeps the Cloudflare tunnel up (Docs/REMOTE_ACCESS.md).
 #
 #   scripts/install-launchd.sh install     write + load the agents (stops nothing else; stop manual runs first,
@@ -28,7 +28,7 @@ if [ -x "$PY" ]; then
   if [ "$REMOTE" = "true" ]; then NAMES+=(tunnel); fi
 fi
 
-label() { echo "com.hitvane.$1"; }
+label() { echo "com.hitseer.$1"; }
 plist() { echo "$AGENTS/$(label "$1").plist"; }
 
 write_plist() {

@@ -117,7 +117,8 @@ def remote_on(database, monkeypatch, tmp_path):
     def fake_deploy(site):
         if state["fail"]:
             raise RuntimeError(state["fail"])
-        state["deploys"].append(json.loads((site / "public" / "endpoint.json").read_text())["url"])
+        endpoint = site / "public" / "endpoint.json"
+        state["deploys"].append(json.loads(endpoint.read_text())["url"] if endpoint.exists() else None)
 
     monkeypatch.setattr(remote, "deploy", fake_deploy)
     yield state
@@ -174,3 +175,14 @@ def test_tunnel_hostname_accepts_only_plain_hostnames(monkeypatch):
     assert remote.tunnel_hostname() == "calm-river.trycloudflare.com"
     assert remote.tunnel_hostname() is None
     assert remote.tunnel_hostname() is None
+
+
+def test_deploy_page_keeps_the_last_published_address(remote_on):
+    site = remote.site_dir()
+    assert remote.deploy_page() == {"url": None, "site": "https://example-app.web.app"}
+    assert not (site / "public" / "endpoint.json").exists()  # first setup: the page says "not set up yet"
+    first = remote.publish()
+    published_at = remote.last_published()["published_at"]
+    assert remote.deploy_page()["url"] == first["url"]
+    endpoint = json.loads((site / "public" / "endpoint.json").read_text())
+    assert endpoint["url"] == first["url"] and endpoint["published_at"] == published_at

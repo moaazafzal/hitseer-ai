@@ -51,17 +51,22 @@ def tunnel_alive(url: str) -> bool:
         return False
 
 
-def build_site(url: str) -> Path:
-    """Copy the launcher into data/firebase, fill in the product name and write endpoint.json."""
+def _now() -> str:
+    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+
+
+def build_site(url: str | None, published_at: str | None = None) -> Path:
+    """Copy the launcher into data/firebase, fill in the product name and write endpoint.json (none without an
+    address: the page then says the Mac has not published one yet)."""
     out = site_dir()
     if out.exists():
         shutil.rmtree(out)
     shutil.copytree(SITE_SRC, out)
     index = out / "public" / "index.html"
     index.write_text(index.read_text().replace("{{BRAND}}", config.BRAND))
-    endpoint = {"url": url, "name": config.BRAND,
-                "published_at": datetime.now(timezone.utc).isoformat(timespec="seconds")}
-    (out / "public" / "endpoint.json").write_text(json.dumps(endpoint) + "\n")
+    if url:
+        endpoint = {"url": url, "name": config.BRAND, "published_at": published_at or _now()}
+        (out / "public" / "endpoint.json").write_text(json.dumps(endpoint) + "\n")
     (out / ".firebaserc").write_text(json.dumps({"projects": {"default": config.FIREBASE_PROJECT}}) + "\n")
     return out
 
@@ -77,6 +82,15 @@ def deploy(site: Path) -> None:
 
 def last_published() -> dict:
     return db.val("SELECT value FROM kv WHERE key=%s", (KV_KEY,)) or {}
+
+
+def deploy_page() -> dict:
+    """Deploy the launcher page itself (first setup, or after changing it), keeping the last published address."""
+    if not config.FIREBASE_PROJECT:
+        return {"skipped": True, "reason": "SCOUT_FIREBASE_PROJECT is not set"}
+    last = last_published()
+    deploy(build_site(last.get("url"), last.get("published_at")))
+    return {"url": last.get("url"), "site": f"https://{config.FIREBASE_PROJECT}.web.app"}
 
 
 def publish(force: bool = False) -> dict:
@@ -95,10 +109,11 @@ def publish(force: bool = False) -> dict:
     if not tunnel_alive(url):
         return {"url": url, "published": False, "errors": ["the tunnel does not answer yet; next run retries"]}
     try:
-        deploy(build_site(url))
+        site = build_site(url)
+        deploy(site)
     except (RuntimeError, OSError, subprocess.SubprocessError) as e:
         return {"url": url, "published": False, "errors": [f"firebase deploy: {e}"]}
-    value = {"url": url, "published_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+    value = {"url": url, "published_at": json.loads((site / "public" / "endpoint.json").read_text())["published_at"],
              "site": f"https://{config.FIREBASE_PROJECT}.web.app"}
     db.x("""INSERT INTO kv(key, value, updated_at) VALUES (%s, %s, now())
             ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = now()""", (KV_KEY, db.j(value)))
