@@ -11,6 +11,7 @@ problems.
 """
 from __future__ import annotations
 
+import gzip
 import http.server
 import json
 import os
@@ -98,8 +99,10 @@ def main() -> int:
         base, rest = sys.argv[1].rstrip("/"), sys.argv[2:]
 
         def load(rel: str) -> Any:
-            with urllib.request.urlopen(f"{base}/data/{rel}", timeout=60) as r:
-                return json.loads(r.read())
+            # compressed: the free plan serves 360 MB a day, and the app index alone has 20 MB
+            with urllib.request.urlopen(urllib.request.Request(f"{base}/data/{rel}", headers={"Accept-Encoding": "gzip"}), timeout=60) as r:
+                body = r.read()
+                return json.loads(gzip.decompress(body) if r.headers.get("Content-Encoding") == "gzip" else body)
     else:
         site, data, rest = Path(sys.argv[1]), Path(sys.argv[2]), sys.argv[3:]
         base = serve(site, data)

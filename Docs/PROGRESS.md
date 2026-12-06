@@ -46,6 +46,10 @@ every feature's status is in [FEATURE_PARITY.md](FEATURE_PARITY.md).
     than 2,500 ads, filled the 7 minutes. A name now gets 40 pages per run, what was read is saved at once, and names
     that show only other companies or none of our games are given up early (migration 007). Studios with a new game in a
     top 20 are asked for again every 3 days even without ads.
+  - Live after two runs (22:15 and 22:31 UTC): 1,181 videos and pictures of 38 games, most seen MONOPOLY GO!, Candy Crush
+    Saga and Roblox; 95 names done, 14,700 wait. Tidy Room!: its studio has no Snapchat ad (checked 22:36 UTC); the Meta
+    library, opened by hand with the new button, shows ads of a page "Tidy Room", one of them begun on 6 December. All 48
+    live pages fine at 320, 390 and 1280 px.
   - The online Ad Library lists ads of tracked games only. 908 of the 1,318 AdScope captures matched no game (mostly
     novel and shopping apps, some with explicit texts of up to 50,000 characters; 4 MB of the old file).
   - Fixed on the way: iOS and Android listings whose ids differ only in capitals were never joined (Clash of Clans, Candy
