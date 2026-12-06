@@ -37,7 +37,7 @@ export function Studios() {
     <Page title="Studios" subtitle="Every developer account behind a tracked game, with country, contacts, portfolio and publisher links." actions={<ExportLinks path={`/api/developers?${new URLSearchParams(params)}`} />}>
       <Card>
         <div className="flex flex-wrap items-center gap-2 pt-3">
-          <form onSubmit={(e) => { e.preventDefault(); f.set({ q: name }); }} className="flex gap-1"><Input placeholder="Studio name or website" value={name} onChange={(e) => setName(e.target.value)} className="w-60" /><Button type="submit">Search</Button></form>
+          <form onSubmit={(e) => { e.preventDefault(); f.set({ q: name }); }} className="flex gap-1 max-w-full"><Input placeholder="Studio name or website" value={name} onChange={(e) => setName(e.target.value)} className="w-60 min-w-0" /><Button type="submit">Search</Button></form>
           <Select value={f.get("platform")} onChange={(v) => f.set({ platform: v })} options={[["", "All stores"], ["ios", "App Store"], ["android", "Google Play"], ["steam", "Steam"]]} />
           <Input placeholder="Country (US, TR…)" defaultValue={f.get("country")} onBlur={(e) => f.set({ country: e.target.value.trim().toUpperCase() })} className="w-36" />
           <Select value={f.get("sort")} onChange={(v) => f.set({ sort: v })} options={[["games", "Most games"], ["recent", "Latest release"], ["name", "Name"]]} />
@@ -50,7 +50,7 @@ export function Studios() {
         {q.isLoading ? <Spinner /> : q.error ? <ErrorBox error={q.error} /> : (
           <>
             <Pager total={q.data.total} limit={limit} offset={offset} onChange={(o) => f.set({ offset: String(o) })} />
-            <table className="w-full text-[13px]">
+            <div className="overflow-x-auto"><table className="w-full text-[13px]">
               <thead><tr className="text-left text-ink-2 border-b border-line"><th className="py-2 font-medium">Studio</th><th className="font-medium">Store</th><th className="font-medium">Country</th><th className="font-medium">Games</th><th className="font-medium">Publisher</th><th className="font-medium">Latest release</th><th className="font-medium">Latest update</th><th /></tr></thead>
               <tbody>{q.data.items.map((d: any) => (
                 <tr key={d.id} className="border-b border-line last:border-0 hover:bg-surface-2/60">
@@ -61,7 +61,7 @@ export function Studios() {
                   <td className="text-right"><AddToList developerId={d.id} /></td>
                 </tr>
               ))}</tbody>
-            </table>
+            </table></div>
             <Pager total={q.data.total} limit={limit} offset={offset} onChange={(o) => f.set({ offset: String(o) })} />
           </>
         )}
@@ -169,12 +169,12 @@ export function PublisherDetail() {
       <div className="grid lg:grid-cols-3 gap-4">
         <Card title={`Linked studios (${p.studios.length})`} className="lg:col-span-2">
           {p.studios.length === 0 ? <Empty title="No studios linked yet" note="Links need evidence scoring 0.7 or more. Candidates below sit under the threshold." /> : (
-            <table className="w-full text-[13px]"><tbody>{p.studios.map((s: any) => (
+            <div className="overflow-x-auto"><table className="w-full text-[13px]"><tbody>{p.studios.map((s: any) => (
               <tr key={s.id} className="border-b border-line last:border-0 align-top">
                 <td className="py-2 pr-3 w-56"><Link to={`/studios/${s.id}`} className="font-medium hover:text-accent">{s.name}</Link><div className="text-[12px] text-ink-2"><PlatformBadge p={s.platform} /> {s.country} · {s.game_count} games · last {fmtDate(s.last_release)}</div></td>
                 <td className="py-2"><Evidence rows={s.evidence || []} /></td>
               </tr>
-            ))}</tbody></table>
+            ))}</tbody></table></div>
           )}
         </Card>
         <div className="space-y-4">

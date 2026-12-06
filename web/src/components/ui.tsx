@@ -31,7 +31,7 @@ export const tagLabel = (t: string) => t.replace(/^theme_/, "").replace(/_/g, " 
 // ------------------------------------------------------------------ primitives
 export function Card({ title, actions, children, className = "", pad = true }: { title?: ReactNode; actions?: ReactNode; children: ReactNode; className?: string; pad?: boolean }) {
   return (
-    <section className={`bg-surface border border-line rounded-xl ${className}`}>
+    <section className={`bg-surface border border-line rounded-xl min-w-0 ${className}`}>
       {(title || actions) && (
         <header className="flex items-center justify-between gap-3 px-4 pt-3 pb-2">
           <h2 className="font-semibold text-[15px]">{title}</h2>
@@ -82,7 +82,7 @@ export function Select({ value, onChange, options, className = "", title }: { va
   );
 }
 
-export function Badge({ children, tone = "neutral", title }: { children: ReactNode; tone?: "neutral" | "accent" | "good" | "bad" | "warn"; title?: string }) {
+export function Badge({ children, tone = "neutral", title, wrap = false }: { children: ReactNode; tone?: "neutral" | "accent" | "good" | "bad" | "warn"; title?: string; wrap?: boolean }) {
   const t = {
     neutral: "bg-surface-2 text-ink-2",
     accent: "bg-[color-mix(in_srgb,var(--accent)_15%,transparent)] text-accent",
@@ -90,7 +90,8 @@ export function Badge({ children, tone = "neutral", title }: { children: ReactNo
     bad: "bg-[color-mix(in_srgb,var(--bad)_15%,transparent)] text-bad",
     warn: "bg-[color-mix(in_srgb,#f2a600_18%,transparent)] text-[#a86f00] dark:text-[#f2b84a]",
   }[tone];
-  return <span title={title} className={`inline-flex items-center rounded-md px-1.5 py-0.5 text-[11px] font-medium whitespace-nowrap ${t}`}>{children}</span>;
+  // wrap: long unbroken values (Android permission names) break inside the badge instead of running off a phone screen
+  return <span title={title} className={`inline-flex items-center rounded-md px-1.5 py-0.5 text-[11px] font-medium ${wrap ? "max-w-full [overflow-wrap:anywhere]" : "whitespace-nowrap"} ${t}`}>{children}</span>;
 }
 
 export function PlatformBadge({ p }: { p: string }) {

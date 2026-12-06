@@ -146,3 +146,25 @@ def test_the_database_is_created_on_the_server_named_in_the_url(monkeypatch):
     target = seen[0]
     assert target["dbname"] == "postgres" and target["host"] == "localhost" and target["port"] == "5432"
     assert target["user"] == "postgres" and target["password"] == "secret"
+
+
+def test_queue_jobs_run_again_while_their_lane_has_time(monkeypatch):
+    calls = []
+
+    def fake_run_job(name, trigger):
+        calls.append(name)
+        time.sleep(0.01)
+        return {"status": "failed" if name == "play_refresh" else "ok", "seconds": 0.01, "rows": 1}
+
+    monkeypatch.setattr(cloud, "run_job", fake_run_job)
+    monkeypatch.setattr(cloud, "MIN_LEFT_S", 0.05)
+    monkeypatch.setattr(cloud, "REPEAT_GAP_S", 0.1)
+    monkeypatch.setattr(cloud, "plan", lambda: {"apple_api": ["apple_enrich", "apple_dev_watch"],
+                                                "apple_rss": ["apple_charts_daily"], "play": ["play_refresh"],
+                                                "analyze": []})
+    res = cloud.run(budget_min=0.75 / 60, analyze_min=0)  # 0.75 s of lane time
+    assert calls.count("apple_enrich") >= 3, calls  # new apps found meanwhile get their lookups in the same run
+    assert calls.count("apple_dev_watch") == 1 and calls.count("apple_charts_daily") == 1  # not queue jobs
+    assert calls.count("play_refresh") == 1  # a failed queue job is not retried within the run
+    enrich = res["jobs"]["apple_enrich"]
+    assert enrich["runs"] == calls.count("apple_enrich") and enrich["status"] == "ok" and "rows" not in enrich

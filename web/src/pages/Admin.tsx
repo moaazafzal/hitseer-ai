@@ -40,21 +40,27 @@ export function Health({ user }: { user: any }) {
         <Card><div className="pt-3 text-[12px] text-ink-2">AI</div><div className="text-[15px] font-semibold mt-1">{h.ai.ready ? `${h.ai.provider} ready` : "off"}</div><div className="text-[12px] text-ink-2">{h.ai.reason || ""}</div></Card>
         <Card><div className="pt-3 text-[12px] text-ink-2">Discovery queue</div><div className="text-[20px] font-semibold">{fmtInt(h.queue.filter((x: any) => x.outcome === "pending").reduce((s: number, x: any) => s + Number(x.n), 0))}</div><div className="text-[12px] text-ink-2">apps waiting for a first fetch</div></Card>
       </div>
+      {STATIC && <p className="text-[13px] text-ink-2">Online, due jobs run in the cloud runs about every 6 hours, each within a time budget; the schedule column shows how often the full app runs them.</p>}
       {groups.map((g) => (
         <Card key={g} title={`Jobs · ${g}`}>
+          <div className="overflow-x-auto">
           <table className="w-full text-[13px]">
-            <thead><tr className="text-left text-ink-2 border-b border-line"><th className="py-2 font-medium">Job</th><th className="font-medium">Schedule</th><th className="font-medium">Last run</th><th className="font-medium">Result</th><th className="font-medium">Last success</th><th /></tr></thead>
+            <thead><tr className="text-left text-ink-2 border-b border-line"><th className="py-2 pr-2 font-medium">Job</th><th className="hidden md:table-cell pr-2 font-medium">Schedule</th><th className="pr-2 font-medium">Last run</th><th className="pr-2 font-medium">Result</th><th className="hidden md:table-cell font-medium">Last success</th><th /></tr></thead>
             <tbody>{h.jobs.filter((j: any) => j.group === g).map((j: any) => (
               <tr key={j.name} className="border-b border-line last:border-0 align-top">
-                <td className="py-2 pr-2"><button className="font-medium hover:text-accent" onClick={() => setOpen(open === j.name ? null : j.name)}>{j.name}</button><div className="text-[12px] text-ink-2 max-w-sm">{j.desc}</div></td>
-                <td className="text-[12px] text-ink-2 pr-2">{schedule(j.schedule)}</td>
+                <td className="py-2 pr-2">{STATIC
+                  ? <span className="font-medium break-all">{j.name}</span>
+                  : <button className="font-medium hover:text-accent break-all text-left" onClick={() => setOpen(open === j.name ? null : j.name)}>{j.name}</button>}
+                  <div className="text-[12px] text-ink-2 max-w-sm">{j.desc}</div></td>
+                <td className="hidden md:table-cell text-[12px] text-ink-2 pr-2">{schedule(j.schedule)}</td>
                 <td className="pr-2">{j.last ? <><Badge tone={j.last.status === "ok" ? "good" : j.last.status === "failed" ? "bad" : j.last.status === "running" ? "accent" : "warn"}>{j.last.status}</Badge><div className="text-[12px] text-ink-2">{ago(j.last.started_at)}</div></> : <span className="text-ink-2">never</span>}</td>
-                <td className="text-[12px] text-ink-2 max-w-md pr-2">{j.last?.error ? <span className="text-bad line-clamp-2">{j.last.error}</span> : Object.entries(j.last?.stats || {}).filter(([k]) => k !== "errors").slice(0, 6).map(([k, v]) => `${k}: ${typeof v === "object" ? JSON.stringify(v).slice(0, 40) : v}`).join(" · ")}</td>
-                <td className="text-[12px] text-ink-2">{ago(j.last_ok_at)}</td>
+                <td className="text-[12px] text-ink-2 max-w-md pr-2 break-words [overflow-wrap:anywhere]">{j.last?.error ? <span className="text-bad line-clamp-2">{j.last.error}</span> : Object.entries(j.last?.stats || {}).filter(([k]) => k !== "errors").slice(0, 6).map(([k, v]) => `${k}: ${typeof v === "object" ? JSON.stringify(v).slice(0, 40) : v}`).join(" · ")}</td>
+                <td className="hidden md:table-cell text-[12px] text-ink-2">{ago(j.last_ok_at)}</td>
                 <td className="text-right">{user.role === "admin" && <Button small onClick={() => run.mutate(j.name)} disabled={j.last?.status === "running"}>Run now</Button>}</td>
               </tr>
             ))}</tbody>
           </table>
+          </div>
           {open && h.jobs.some((j: any) => j.name === open && j.group === g) && (
             <div className="mt-3 border-t border-line pt-2">
               <div className="text-[12px] text-ink-2 mb-1">Recent runs of {open}</div>
@@ -65,15 +71,17 @@ export function Health({ user }: { user: any }) {
       ))}
       <div className="grid lg:grid-cols-2 gap-4">
         <Card title="Sources">
+          <div className="overflow-x-auto">
           <table className="w-full text-[13px]">
             <thead><tr className="text-left text-ink-2 border-b border-line"><th className="py-2 font-medium">Source</th><th className="font-medium">Requests today</th><th className="font-medium">Last OK</th><th className="font-medium">Last error</th></tr></thead>
             <tbody>{h.sources.map((s: any) => (
               <tr key={s.source} className="border-b border-line last:border-0 align-top"><td className="py-1.5">{s.source}{s.consecutive_failures > 2 && <Badge tone="bad">failing</Badge>}</td><td className="tabular">{fmtInt(s.requests_today)}</td><td className="text-ink-2">{ago(s.last_ok_at)}</td><td className="text-[12px] text-ink-2 max-w-xs truncate" title={s.last_error}>{s.last_error_at ? `${ago(s.last_error_at)}: ${s.last_error}` : "–"}</td></tr>
             ))}</tbody>
           </table>
+          </div>
         </Card>
         <Card title="Tables">
-          <table className="w-full text-[13px]"><tbody>{h.tables.map((t: any) => <tr key={t.table} className="border-b border-line last:border-0"><td className="py-1">{t.table}</td><td className="text-right tabular">{fmtInt(t.rows)} rows</td><td className="text-right tabular text-ink-2">{fmtInt(t.mb)} MB</td></tr>)}</tbody></table>
+          <div className="overflow-x-auto"><table className="w-full text-[13px]"><tbody>{h.tables.map((t: any) => <tr key={t.table} className="border-b border-line last:border-0"><td className="py-1">{t.table}</td><td className="text-right tabular">{fmtInt(t.rows)} rows</td><td className="text-right tabular text-ink-2">{fmtInt(t.mb)} MB</td></tr>)}</tbody></table></div>
         </Card>
       </div>
       <Card title="Integrations">
@@ -120,7 +128,7 @@ export function Settings({ user }: { user: any }) {
           <Card title="API keys">
             <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); mk.mutate(); }}><Input placeholder="Key name" value={keyName} onChange={(e) => setKeyName(e.target.value)} /><Button type="submit" kind="primary">Create key</Button></form>
             {newKey && <Notice tone="warn"><div>Copy it now, it is shown once:</div><code className="break-all">{newKey}</code></Notice>}
-            <table className="w-full text-[13px] mt-2"><tbody>{(keys.data || []).map((k) => <tr key={k.id} className="border-b border-line last:border-0"><td className="py-1.5">{k.name}</td><td><code>{k.prefix}…</code></td><td className="text-ink-2">used {ago(k.last_used_at)}</td><td className="text-right">{k.revoked_at ? <Badge tone="bad">revoked</Badge> : <Button small kind="danger" onClick={() => rk.mutate(k.id)}>Revoke</Button>}</td></tr>)}</tbody></table>
+            <div className="overflow-x-auto"><table className="w-full text-[13px] mt-2"><tbody>{(keys.data || []).map((k) => <tr key={k.id} className="border-b border-line last:border-0"><td className="py-1.5">{k.name}</td><td><code>{k.prefix}…</code></td><td className="text-ink-2">used {ago(k.last_used_at)}</td><td className="text-right">{k.revoked_at ? <Badge tone="bad">revoked</Badge> : <Button small kind="danger" onClick={() => rk.mutate(k.id)}>Revoke</Button>}</td></tr>)}</tbody></table></div>
           </Card>
           <Card title="REST API">
             <div className="text-[13px] space-y-2">
@@ -151,7 +159,7 @@ claude mcp add hitseer -s user -- ${repo}/.venv/bin/python -m scout mcp
             <Button type="submit" kind="primary">Add user</Button>
             {mu.error && <span className="text-bad text-[13px]">{String((mu.error as any).message)}</span>}
           </form>
-          <table className="w-full text-[13px] mt-3"><tbody>{(users.data || []).map((u) => <tr key={u.id} className="border-b border-line last:border-0"><td className="py-1.5 font-medium">{u.username}</td><td><Badge>{u.role}</Badge></td><td className="text-ink-2">last login {ago(u.last_login_at)}</td><td className="text-right">{u.id !== user.id && <Button small kind="danger" onClick={() => { if (confirm(`Delete ${u.username}?`)) du.mutate(u.id); }}>Delete</Button>}</td></tr>)}</tbody></table>
+          <div className="overflow-x-auto"><table className="w-full text-[13px] mt-3"><tbody>{(users.data || []).map((u) => <tr key={u.id} className="border-b border-line last:border-0"><td className="py-1.5 font-medium">{u.username}</td><td><Badge>{u.role}</Badge></td><td className="text-ink-2">last login {ago(u.last_login_at)}</td><td className="text-right">{u.id !== user.id && <Button small kind="danger" onClick={() => { if (confirm(`Delete ${u.username}?`)) du.mutate(u.id); }}>Delete</Button>}</td></tr>)}</tbody></table></div>
         </Card>
       )}
       {tab === "config" && s && (

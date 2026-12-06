@@ -314,7 +314,7 @@ export function Showcase() {
           <Pager total={q.data.total} limit={limit} offset={offset} onChange={(o) => f.set({ offset: String(o) })} />
           <div className="grid sm:grid-cols-2 xl:grid-cols-3 gap-4">
             {q.data.items.map((a: any) => (
-              <div key={a.id} className="bg-surface border border-line rounded-xl p-3 space-y-2">
+              <div key={a.id} className="bg-surface border border-line rounded-xl p-3 space-y-2 min-w-0">
                 <div className="flex items-center justify-between gap-2"><AppTitle r={a} />{a.best_rank && <Badge tone="accent">#{a.best_rank}</Badge>}</div>
                 <div className="flex gap-1.5 overflow-x-auto scrollbar-thin pb-1">
                   {(a.screenshots || []).map((s: string) => <img key={s} src={s} alt="" loading="lazy" referrerPolicy="no-referrer" onClick={() => setZoom(s)} className="h-44 rounded-md border border-line cursor-zoom-in" />)}

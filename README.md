@@ -149,7 +149,7 @@ Add them to `.env`, then restart the worker and the server.
 ## Tests
 
 ```bash
-.venv/bin/python -m pytest                 # 165 offline tests; uses the aquascout_test database (dropped + recreated)
+.venv/bin/python -m pytest                 # 166 offline tests; uses the aquascout_test database (dropped + recreated)
 .venv/bin/python -m pytest -m live         # 5 live checks: one polite request per store
 .venv/bin/python scripts/screenshots.py OUT_DIR [--dark] [--pages /,/radar]   # every page, console + API errors
 .venv/bin/python scripts/online_check.py web/dist-static DATA_DIR             # every page of the online version

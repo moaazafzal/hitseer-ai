@@ -86,7 +86,7 @@ export function Opportunities() {
       {q.data?.note && <Notice>{q.data.note}</Notice>}
       <Card>
         {q.isLoading ? <Spinner /> : q.error ? <ErrorBox error={q.error} /> : q.data.items.length === 0 ? <Empty title="No rows yet" note="The engine runs daily at 08:00 (or run it from Data Health)." /> : (
-          <table className="w-full text-[13px]">
+          <div className="overflow-x-auto"><table className="w-full text-[13px]">
             <thead><tr className="text-left text-ink-2 border-b border-line"><th className="py-2 font-medium w-16">Score</th><th className="font-medium">Signal</th><th className="font-medium">Evidence</th></tr></thead>
             <tbody>{q.data.items.map((o: any) => (
               <tr key={o.id} className="border-b border-line last:border-0 align-top">
@@ -102,7 +102,7 @@ export function Opportunities() {
                 </td>
               </tr>
             ))}</tbody>
-          </table>
+          </table></div>
         )}
       </Card>
       {q.data?.computed_at && <div className="text-[12px] text-ink-2">Computed {fmtDateTime(q.data.computed_at)}.</div>}
@@ -133,9 +133,9 @@ export function Tags() {
         </Card>
       )}
       {tab === "genres" && (
-        <Card><table className="w-full text-[13px]"><tbody>{(q.data.categories as any[]).map((c) => (
+        <Card><div className="overflow-x-auto"><table className="w-full text-[13px]"><tbody>{(q.data.categories as any[]).map((c) => (
           <tr key={`${c.platform}${c.genre}`} className="border-b border-line last:border-0"><td className="py-1.5"><Badge>{c.platform}</Badge></td><td><Link className="hover:text-accent" to={`/search?platform=${c.platform}&genre=${encodeURIComponent(c.genre)}`}>{c.genre}</Link></td><td className="text-right tabular">{fmtInt(c.n)}</td></tr>
-        ))}</tbody></table></Card>
+        ))}</tbody></table></div></Card>
       )}
       {tab === "store" && (
         <Card><div className="flex flex-wrap gap-2 pt-3">{(q.data.store_tags as any[]).map((t) => <Link key={t.tag} to={`/search?store_tags=${encodeURIComponent(t.tag)}`} className="rounded-md bg-surface-2 px-2 py-1 text-[12px] hover:text-accent">{t.tag} <span className="text-ink-2">{t.n}</span></Link>)}</div></Card>
@@ -162,10 +162,10 @@ export function Steam() {
       {STEAM_NOTES[tab] && <div className="text-[12px] text-ink-2">{STEAM_NOTES[tab]}</div>}
       <Card>
         {q.isLoading ? <Spinner /> : q.error ? <ErrorBox error={q.error} /> : tab === "by_owners" ? (
-          <table className="w-full text-[13px]">
+          <div className="overflow-x-auto"><table className="w-full text-[13px]">
             <thead><tr className="text-left text-ink-2 border-b border-line"><th className="py-2 font-medium">Game</th><th className="font-medium">Current players</th><th className="font-medium">Owners (SteamSpy est.)</th></tr></thead>
             <tbody>{(list || []).map((r: any) => <tr key={r.id} className="border-b border-line last:border-0"><td className="py-2"><Link to={`/apps/${r.id}`} className="flex items-center gap-2 hover:text-accent"><Icon src={r.icon_url} size={28} />{r.title}</Link></td><td className="tabular">{fmtInt(r.ccu)}</td><td className="tabular">{r.installs_label || (r.owners_high ? `≤ ${fmtInt(r.owners_high)}` : "–")}</td></tr>)}</tbody>
-          </table>
+          </table></div>
         ) : <AppTable items={list?.items || []} lead={["rank", "delta"]} cols={["genre", "released", "installs"]} empty={<Empty title="Not captured yet" note="steam_daily runs at 09:00." />} />}
       </Card>
     </Page>

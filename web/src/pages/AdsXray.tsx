@@ -64,7 +64,7 @@ export function Ads() {
       )}
       <Card>
         <div className="flex flex-wrap items-center gap-2 pt-3">
-          <form onSubmit={(e) => { e.preventDefault(); f.set({ q: text }); }} className="flex gap-1"><Input placeholder="Advertiser or ad text" value={text} onChange={(e) => setText(e.target.value)} className="w-60" /><Button type="submit">Search</Button></form>
+          <form onSubmit={(e) => { e.preventDefault(); f.set({ q: text }); }} className="flex gap-1 max-w-full"><Input placeholder="Advertiser or ad text" value={text} onChange={(e) => setText(e.target.value)} className="w-60 min-w-0" /><Button type="submit">Search</Button></form>
           <Select value={f.get("network")} onChange={(v) => f.set({ network: v })} options={[["", "All networks"], ...networks.map((n) => [n, n] as [string, string])]} />
           <Select value={f.get("source")} onChange={(v) => f.set({ source: v })} options={[["", "All sources"], ["meta_api", "Meta Ad Library API"], ["adscope", "AdScope captures"]]} />
           <Input placeholder="Country (DE…)" defaultValue={f.get("country")} onBlur={(e) => f.set({ country: e.target.value.trim().toUpperCase() })} className="w-28" />
@@ -157,7 +157,7 @@ export function XRay() {
       {q.isLoading ? <Spinner /> : q.error ? <ErrorBox error={q.error} /> : tab === "reports" ? (
         <Card actions={sdk && <Button small onClick={() => setSdk("")}>Clear filter: {sdk}</Button>}>
           {q.data.items.length === 0 ? <Empty title="No X-Ray reports yet" /> : (
-            <table className="w-full text-[13px]">
+            <div className="overflow-x-auto"><table className="w-full text-[13px]">
               <thead><tr className="text-left text-ink-2 border-b border-line"><th className="py-2 font-medium">App</th><th className="font-medium">Version</th><th className="font-medium">Engine</th><th className="font-medium">SDKs</th><th className="font-medium">Status</th><th className="font-medium">When</th></tr></thead>
               <tbody>{q.data.items.map((r: any) => (
                 <tr key={r.id} className="border-b border-line last:border-0">
@@ -166,7 +166,7 @@ export function XRay() {
                   <td><Badge tone={r.status === "done" ? "good" : r.status === "failed" ? "bad" : "accent"}>{r.status}{r.mode === "dna" ? " · DNA" : r.mode === "exodus" ? " · εxodus" : ""}</Badge></td><td className="text-ink-2">{ago(r.created_at)}</td>
                 </tr>
               ))}</tbody>
-            </table>
+            </table></div>
           )}
         </Card>
       ) : (
@@ -231,7 +231,7 @@ export function XRayDetail() {
           ))}
         </div>
       </Card>
-      {(r.permissions || []).length > 0 && <Card title={`Permissions (${r.permissions.length})`}><div className="flex flex-wrap gap-1">{r.permissions.map((p: string) => <Badge key={p}>{p.replace("android.permission.", "")}</Badge>)}</div></Card>}
+      {(r.permissions || []).length > 0 && <Card title={`Permissions (${r.permissions.length})`}><div className="flex flex-wrap gap-1">{r.permissions.map((p: string) => <Badge key={p} wrap>{p.replace("android.permission.", "")}</Badge>)}</div></Card>}
       {r.dna && <Card title="Game DNA"><div className="text-[13px] whitespace-pre-wrap max-h-[480px] overflow-auto scrollbar-thin">{r.dna.summary_md || JSON.stringify(r.dna.state, null, 2)}</div>{r.out_dir && <div className="text-[12px] text-ink-2 mt-2">Full output: <code>{r.out_dir}</code></div>}</Card>}
     </Page>
   );

@@ -215,7 +215,7 @@ export function AppDetail() {
             {a.release_notes && <Card title="Latest release notes"><div className="text-[13px] whitespace-pre-line">{a.release_notes}</div></Card>}
             {a.iap_items?.length > 0 && (
               <Card title="In-app purchases (App Store list)">
-                <table className="w-full text-[13px]"><tbody>{a.iap_items.map((i: any, k: number) => <tr key={k} className="border-b border-line last:border-0"><td className="py-1">{i.name}</td><td className="py-1 text-right tabular">{i.price}</td></tr>)}</tbody></table>
+                <div className="overflow-x-auto"><table className="w-full text-[13px]"><tbody>{a.iap_items.map((i: any, k: number) => <tr key={k} className="border-b border-line last:border-0"><td className="py-1">{i.name}</td><td className="py-1 text-right tabular">{i.price}</td></tr>)}</tbody></table></div>
               </Card>
             )}
           </div>

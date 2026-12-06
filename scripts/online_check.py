@@ -5,7 +5,8 @@
     .venv/bin/python scripts/online_check.py web/dist-static /tmp/site-data [/tmp/shots]
     .venv/bin/python scripts/online_check.py https://hitseer-ai.web.app [/tmp/shots]      # the live site
 
-Every page at phone and desktop width: no script errors, no error boxes, no spinner left. Exit code 1 on problems.
+Every page at 320, 390 and 1280 px: no script errors, no error boxes, no spinner left, nothing wider than the
+screen (wide tables scroll inside their card). Exit code 1 on problems.
 """
 from __future__ import annotations
 
@@ -20,6 +21,9 @@ from pathlib import Path
 from typing import Any, Callable
 
 from playwright.sync_api import sync_playwright
+
+
+WIDTHS = (320, 390, 1280)
 
 
 def serve(site: Path, data: Path) -> str:
@@ -87,7 +91,7 @@ def main() -> int:
     problems = []
     with sync_playwright() as p:
         browser = p.chromium.launch(channel="chrome", headless=True)
-        for width in (390, 1280):
+        for width in WIDTHS:
             page = browser.new_context(viewport={"width": width, "height": 900}).new_page()
             errs: list[str] = []
             page.on("pageerror", lambda e: errs.append(f"page error: {e}"))
@@ -99,14 +103,16 @@ def main() -> int:
                 page.wait_for_timeout(300)
                 boxes = [t for t in page.locator("div.text-bad").all_inner_texts() if t.strip()]
                 spinning = page.locator(".animate-spin").count()
-                if errs or boxes or spinning or not page.locator("main").count():
-                    problems.append({"width": width, "page": path, "errors": errs[:3], "boxes": boxes[:3], "spinner": spinning})
+                wide = page.evaluate("Math.max(document.documentElement.scrollWidth, document.body.scrollWidth) - window.innerWidth")
+                if errs or boxes or spinning or wide > 1 or not page.locator("main").count():
+                    problems.append({"width": width, "page": path, "errors": errs[:3], "boxes": boxes[:3], "spinner": spinning,
+                                     "too_wide_px": wide})
                 if shots:
                     name = path.strip("/").replace("/", "_").replace("?", "_").replace("=", "-") or "home"
                     page.screenshot(path=str(shots / f"{width}-{name}.png"))
             page.context.close()
         browser.close()
-    print(json.dumps(problems, indent=1) if problems else f"all pages fine at 390 and 1280 px ({len(paths)} pages)")
+    print(json.dumps(problems, indent=1) if problems else f"all pages fine at {', '.join(map(str, WIDTHS))} px ({len(paths)} pages)")
     return 1 if problems else 0
 
 

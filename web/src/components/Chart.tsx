@@ -77,10 +77,10 @@ export function Chart({ kind = "line", x, series, height = 260, stack = false, i
       </div>
       {table ? (
         <div className="overflow-auto scrollbar-thin" style={{ maxHeight: height + 40 }}>
-          <table className="w-full text-[12px] tabular">
+          <div className="overflow-x-auto"><table className="w-full text-[12px] tabular">
             <thead><tr className="text-ink-2 text-left border-b border-line"><th className="py-1 pr-3 font-medium">{" "}</th>{series.map((s) => <th key={s.name} className="py-1 pr-3 font-medium">{s.name}</th>)}</tr></thead>
             <tbody>{x.map((xv, i) => <tr key={String(xv)} className="border-b border-line last:border-0"><td className="py-1 pr-3 text-ink-2">{xv}</td>{series.map((s) => <td key={s.name} className="py-1 pr-3">{s.data[i] === null || s.data[i] === undefined ? "–" : Number(s.data[i]).toLocaleString("en-US")}</td>)}</tr>)}</tbody>
-          </table>
+          </table></div>
         </div>
       ) : (
         <div ref={ref} style={{ height }} role="img" aria-label={series.map((s) => s.name).join(", ")} />

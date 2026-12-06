@@ -49,11 +49,16 @@ The browser does the work the server does in the full app, from exported JSON, s
 - **When:** cron `17 0,6,12,18 * * *` (UTC; 01:17, 07:17, 13:17, 19:17 in Belgium in winter). GitHub starts
   scheduled runs late under load (minutes, sometimes more) and can skip one; the next run catches up.
 - **How long:** collection 7 minutes in six lanes at once, then up to 2 minutes of analysis; with restore, save,
-  build and deploy a run takes about 15 minutes (`timeout-minutes: 35`). Runs never overlap (`concurrency: cloud`).
+  build and deploy the first full run took 9 minutes (2026-12-06; restore 20 s, save 10 s, build and export 25 s,
+  deploy 40 s). `timeout-minutes: 35`. Runs never overlap (`concurrency: cloud`).
 - **Lanes** (`scout/cloud.py`), one thread each, so the polite pacing of different sources overlaps instead of adding
   up: `apple_rss` (charts, new apps, reviews), `apple_api` (Lookup enrichment, discovery, studio watch, cross-store
   links), `apple_web` (product pages), `play`, `steam`, `web` (app-ads.txt, εxodus). Inside a lane the due jobs share
-  the lane's remaining time.
+  the lane's remaining time. When they finish early, the lane's queue jobs (`REPEAT`: `apple_enrich`,
+  `apple_discovery`, `apple_pages`, `play_refresh`, `play_discovery`) run again, at most once a minute, until the
+  lane's time is up: in the first run `apple_new_apps` found 3,622 new games while `apple_enrich` had already found
+  its queue empty, so they would have waited six hours for their details. A queue job that fails is not repeated in
+  the same run.
 - **Which jobs are due:** queue and rotating jobs (`EVERY_RUN`: App Store charts, new apps, reviews, enrichment,
   discovery, pages; Play refresh and discovery) get time in every run. Every other job runs when its schedule on
   the Mac has nearly come round again: after `max(period - 3 h, 0.75 × period)`, so a daily job runs at the first
@@ -82,7 +87,7 @@ The browser does the work the server does in the full app, from exported JSON, s
 ## Limits and cost (€0)
 
 - **GitHub Actions minutes:** a free account gets 2,000 minutes a month for private repositories, shared by all of
-  them. Four runs of about 15 minutes are about 1,800 minutes a month. Check Settings → Billing and licensing →
+  them. GitHub rounds each run up to whole minutes: four runs of about 10 minutes are about 1,250 minutes a month. Check Settings → Billing and licensing →
   Usage; if other private repositories use Actions, lower `--budget` or drop to three runs a day (cron
   `17 0,8,16 * * *`). With no payment method GitHub stops the runs when the minutes are used up (it cannot bill);
   the website then keeps the last data until the next month.
@@ -162,7 +167,7 @@ deploys the old tunnel launcher to the same Firebase project, over the website.
 | `scout/jobs.py` | `set_deadline`, `_out_of_time`, `_rotating` (deadlines and cursors used by the jobs) |
 | `scout/static_export.py` | `python -m scout export-static <dir>`: the JSON files below |
 | `web/src/static.ts` | The API in the browser for static builds (`vite build --mode static`, flag `STATIC` in `brand.ts`) |
-| `scripts/online_check.py` | Every page at 390 and 1280 px in headless Chrome against a built site and an export |
+| `scripts/online_check.py` | Every page at 320, 390 and 1280 px in headless Chrome, against a built site and an export or against the live site: no script errors, error boxes, spinners or page wider than the screen |
 
 ### Data files
 
@@ -193,4 +198,9 @@ deploys the old tunnel launcher to the same Firebase project, over the website.
 .venv/bin/python scripts/online_check.py web/dist-static /tmp/site-data
 ```
 
-Numbers from the first local export (2026-12-06, 18,837 games): 1,442 files, 174 MB, 18-30 s.
+Numbers from the first local export (2026-12-06, 18,837 games): 1,442 files, 174 MB, 18-30 s. On the runner
+(27,772 games): 15 s.
+
+```bash
+.venv/bin/python scripts/online_check.py https://hitseer-ai.web.app    # the live site, after a run
+```

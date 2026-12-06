@@ -142,10 +142,14 @@ point `SCOUT_DATA_DIR` at a temporary folder so they never touch `data/admin-pas
   and refuses writes with 403. When a page gets a new GET route, add it to `ROUTES` in `static.ts`; when a filter,
   sort or field changes in `queries.py`, port it to `static.ts` (`matcher` = `_where`, `sorter` = `SORTS`); hide new
   write buttons with `!STATIC`. Run `scripts/online_check.py` before pushing UI changes.
+- **Phone widths.** Cards (`Card`) may shrink (`min-w-0`) and every table sits in an `overflow-x-auto` box, so a
+  wide table scrolls inside its card instead of widening the page; long unbroken values use `<Badge wrap>`.
+  `scripts/online_check.py` fails when any page is wider than 320, 390 or 1280 px.
 - **Time-boxed jobs.** Cloud runs give each job a deadline. A new job with a long loop calls `_out_of_time(stats)` at
   the top of each iteration (between requests, never inside a transaction) and, when it walks a fixed list, iterates
   with `_rotating(key, items)` so the next run continues where it stopped. Put the job in a lane, `ANALYZE` or `SKIP`
-  in `scout/cloud.py` (a test fails otherwise).
+  in `scout/cloud.py` (a test fails otherwise); a job that takes the next batch of due rows each time may also go in
+  `REPEAT`, so it runs again while its lane has time (never chart or feed captures).
 - **Charts in the UI** follow the dataviz rules used throughout: one y-axis, colour follows the entity, a legend only
   for two or more series, a table view on every chart, separate light and dark palettes.
 

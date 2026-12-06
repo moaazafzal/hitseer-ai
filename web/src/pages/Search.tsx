@@ -31,8 +31,8 @@ export function FilterBar({ f, show = ["q", "platform", "type", "tags", "genre",
     <Card>
       <div className="flex flex-wrap items-center gap-2 pt-3">
         {has("q") && (
-          <form onSubmit={(e) => { e.preventDefault(); f.set({ q }); }} className="flex gap-1">
-            <Input placeholder="Title, studio, bundle id…" value={q} onChange={(e) => setQ(e.target.value)} className="w-56" />
+          <form onSubmit={(e) => { e.preventDefault(); f.set({ q }); }} className="flex gap-1 max-w-full">
+            <Input placeholder="Title, studio, bundle id…" value={q} onChange={(e) => setQ(e.target.value)} className="w-56 min-w-0" />
             <Button type="submit">Search</Button>
           </form>
         )}
@@ -158,7 +158,7 @@ export function Compare() {
     <Page title="Compare" subtitle="Up to four apps side by side: store data, monetisation, tags and history.">
       <Card>
         <div className="flex flex-wrap items-center gap-2 pt-3">
-          {ids.length < 4 && <div className="relative"><Input placeholder="Add an app…" value={add} onChange={(e) => setAdd(e.target.value)} className="w-72" />
+          {ids.length < 4 && <div className="relative max-w-full"><Input placeholder="Add an app…" value={add} onChange={(e) => setAdd(e.target.value)} className="w-72 max-w-full" />
             {(res.data?.apps || []).length > 0 && (
               <div className="absolute z-20 mt-1 w-full bg-surface border border-line rounded-lg shadow p-1">
                 {res.data.apps.map((a: any) => <button key={a.id} className="w-full text-left px-2 py-1 rounded hover:bg-surface-2 text-[13px] flex items-center gap-2" onClick={() => { setIds([...ids.filter((x) => x !== String(a.id)), String(a.id)]); setAdd(""); }}><Icon src={a.icon_url} size={20} />{a.title} <PlatformBadge p={a.platform} /></button>)}

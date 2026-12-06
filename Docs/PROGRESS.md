@@ -7,9 +7,9 @@ every feature's status is in [FEATURE_PARITY.md](FEATURE_PARITY.md).
 
 | | |
 | --- | --- |
-| Online | <https://hitseer-ai.web.app>: read-only build published by the GitHub Actions workflow `cloud` four times a day (00:17, 06:17, 12:17, 18:17 UTC); database in the private release `db`; Firebase Spark, no billing. Switch-over from the Mac in progress 2026-12-06 (see the log) |
-| Full app | <http://127.0.0.1:8710> when run on a Mac, user `admin`, password in `data/admin-password.txt`. The Mac's worker, server and tunnel are being stopped; remote access is replaced by the online version |
-| Tests | 165 offline passed, 5 live passed (2026-12-05); online version: all 37 pages fine at 390 and 1280 px |
+| Online | LIVE since 2026-12-06 10:30 CET: <https://hitseer-ai.web.app>, read-only build published by the GitHub Actions workflow `cloud` four times a day (00:17, 06:17, 12:17, 18:17 UTC); database in the private release `db`; Firebase Spark, no billing. Nothing runs on the Mac |
+| Full app | <http://127.0.0.1:8710> only when started on a Mac (pause the workflow first, CLOUD.md). The Mac's worker, server and tunnel were stopped on 2026-12-06; its database is an older copy |
+| Tests | 166 offline passed, 5 live passed (2026-12-05); online version: all 37 pages fine at 320, 390 and 1280 px, live site included |
 | Repo | github.com/moaazafzal/hitseer-ai (private) |
 
 ## Data after the first collection day (22:30)
@@ -32,6 +32,24 @@ every feature's status is in [FEATURE_PARITY.md](FEATURE_PARITY.md).
 
 ### 2026-12-06
 
+- **Switch-over done** (owner approved creating the deploy key and keeping 5 Hosting releases). Local worker
+  stopped 09:13 UTC with no job running, database dumped (58 MB, 27,216 games; test restore clean) and uploaded to
+  the release `db`; service account `github-deploy` (role Firebase Hosting Admin only), its JSON key stored as the
+  secret `FIREBASE_SERVICE_ACCOUNT` and the downloaded file deleted; Hosting keeps 5 releases; `.env`
+  `SCOUT_REMOTE_ENABLED=false`. **First run failed:** `db.ensure_database` connected to `dbname=postgres` (the local
+  socket; the runner's Postgres is TCP), and the Publish step still ran after the failed build, so the app without
+  its data files went live for about 4 minutes; rolled back in the Firebase console (once to the wrong release, because
+  the list had shifted, then to the launcher). Fixed: the database URL decides the server, Publish needs a complete
+  build, jobs left `running` are marked failed at the next run. **Second run** (9 minutes): 556 new games (27,772),
+  `apple_new_apps` 3,622 new App Store games found, 132 charts, 90 product pages, 136 reviews, four jobs stopped at
+  their deadline as planned; live site checked in headless Chrome (37 pages, two widths, no errors); then the tunnel
+  and the local server were stopped. Seen in that run: the App Store lookup lane idled for 7 minutes because
+  `apple_enrich` ran first with an empty queue; queue jobs now run again while their lane has time.
+- **Phone layout:** `scripts/online_check.py` now also checks 320 px and fails when a page is wider than the screen.
+  It found 17 pages too wide at 320 px (grids whose cards grew to their table's width, tables without a scroll box,
+  search boxes with a fixed width, long Android permission names on X-Ray reports); fixed in the shared components
+  (cards may shrink, every table scrolls inside its card, permission badges wrap) for both the full app and the
+  online version. Data Health hides the schedule and last-success columns on phones.
 - **Online version without the Mac** (owner: "I don't need anything locally. the website should work without my
   local data", "you can use github it is better"; chose a private repository and about four updates a day; asked
   about Streamlit: not used, its free apps sleep after 12 idle hours and would still need a database and a collector
@@ -49,7 +67,7 @@ every feature's status is in [FEATURE_PARITY.md](FEATURE_PARITY.md).
   - `web/src/static.ts`: the API answered in the browser (filters, sorts, movers, compare, similar games ported from
     `queries.py`); a static build (`npm run build:static`) hides AI, X-Ray scans, workspace, edits, exports and the
     date picker, and its header says "read-only · updated … ago".
-  - Checks: 15 new tests (165). 38 API answers compared with the static layer: 25 identical, the others differ in tie
+  - Checks: 16 new tests (166). 38 API answers compared with the static layer: 25 identical, the others differ in tie
     order (equal ranks, ratings, titles) or because online search does not read descriptions ("royal" 122 vs 218),
     and the events count (the API also counts store-reported updates older than 30 days). `scripts/online_check.py`
     (new): every page at 390 and 1280 px, no errors. Found and fixed on the way: Data health crashed in the static
