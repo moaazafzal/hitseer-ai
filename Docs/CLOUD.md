@@ -58,6 +58,8 @@ The browser does the work the server does in the full app, from exported JSON, s
   discovery, pages; Play refresh and discovery) get time in every run. Every other job runs when its schedule on
   the Mac has nearly come round again: after `max(period - 3 h, 0.75 × period)`, so a daily job runs at the first
   run 21 hours after its last one and a weekly job after 165 hours.
+- **Cut-off jobs:** a run starts by marking jobs still `running` in `job_runs` as failed (a run that hit its
+  timeout, or the Mac's worker stopped before the dump), as the worker does at its start.
 - **Deadlines:** each job gets a deadline (`jobs.set_deadline`); its loops stop between two requests when time is up
   and record `stopped_at_deadline`. Jobs that walk a list (App Store charts by country and genre, new-app feeds,
   reviews) keep a cursor in table `kv` (`cursor:<job>`), so the next run continues where this one stopped. One run
@@ -84,8 +86,8 @@ The browser does the work the server does in the full app, from exported JSON, s
   Usage; if other private repositories use Actions, lower `--budget` or drop to three runs a day (cron
   `17 0,8,16 * * *`). With no payment method GitHub stops the runs when the minutes are used up (it cannot bill);
   the website then keeps the last data until the next month.
-- **Release storage:** release assets have no storage quota (each file must stay under 2 GiB). The dump (size on the release
-  page) grows with the data; long before 2 GiB, prune snapshots or split the dump.
+- **Release storage:** release assets have no storage quota (each file must stay under 2 GiB). The first dump (2026-12-06,
+  27,216 apps) was 58 MB; it grows with the data; long before 2 GiB, prune snapshots or split the dump.
 - **Firebase Hosting Spark:** 10 GB stored, 360 MB a day served. The site is about 175 MB of JSON (1,440 files,
   about 45 MB compressed); a deploy uploads only changed files. A visitor downloads only what a page needs: the app
   index (`apps.json`, 3.2 MB compressed) once per visit for search pages, a game bundle (about 0.5 MB compressed)

@@ -108,3 +108,13 @@ def test_a_job_past_its_deadline_stops_before_any_request(clean, monkeypatch):
     finally:
         jobs.set_deadline(None)
     assert res["status"] == "ok" and res["stopped_at_deadline"] is True
+
+
+def test_jobs_cut_off_by_the_last_run_are_marked_failed(clean):
+    from scout import db
+    rid = db.val("INSERT INTO job_runs(job, trigger, status) VALUES ('apple_pages', 'cloud', 'running') RETURNING id")
+    done = db.val("INSERT INTO job_runs(job, trigger, status, finished_at) VALUES ('radar', 'cloud', 'ok', now()) RETURNING id")
+    assert cloud.reset_interrupted() == 1
+    row = db.q1("SELECT status, finished_at, error FROM job_runs WHERE id=%s", (rid,))
+    assert row["status"] == "failed" and row["finished_at"] and "stopped while running" in row["error"]
+    assert db.val("SELECT status FROM job_runs WHERE id=%s", (done,)) == "ok"

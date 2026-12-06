@@ -13,6 +13,7 @@ import threading
 import time
 from datetime import datetime, timedelta, timezone
 
+from . import db
 from .jobs import JOBS, run_job, set_deadline
 
 log = logging.getLogger("scout.cloud")
@@ -63,6 +64,13 @@ def plan(now: datetime | None = None, last: dict[str, datetime] | None = None) -
     out = {lane: [n for n in names if is_due(n, now, last)] for lane, names in LANES.items()}
     out["analyze"] = [n for n in ANALYZE if is_due(n, now, last)]
     return out
+
+
+def reset_interrupted() -> int:
+    """Each cloud run is the only process on its database, so a job still marked running was cut off: by the end of
+    the last run (timeout) or by stopping the Mac's worker before the dump. The worker does the same at its start."""
+    return db.x("""UPDATE job_runs SET status='failed', finished_at=now(), error='stopped while running (worker or cloud run ended)'
+                   WHERE status='running'""")
 
 
 def run(budget_min: float = 8.0, analyze_min: float = 2.0) -> dict:

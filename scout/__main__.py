@@ -103,6 +103,7 @@ def main(argv: list[str] | None = None) -> int:
             print(json.dumps(cloud.plan(), indent=2))
             return 0
         health.install()
+        cloud.reset_interrupted()
         print(json.dumps(cloud.run(args.budget, args.analyze), indent=2, default=str))
     elif args.cmd == "export-static":
         from . import setup, static_export
