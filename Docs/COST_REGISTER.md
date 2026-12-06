@@ -4,9 +4,9 @@ Target: €0 a month in new spending. Status 2026-12-06: **€0**. No card is us
 
 | Item | Cost | Notes |
 | --- | --- | --- |
-| Online version: compute | €0 | GitHub Actions in the private repository: free 2,000 minutes a month on the free plan, shared by all private repositories; four runs a day use about 1,800. No payment method on the account, so GitHub stops runs instead of billing |
+| Online version: compute | €0 | GitHub Actions in a public repository: standard runners are free without a minute limit; hourly runs use about 240 minutes a day. (Until 2026-12-06 the repository was private: 2,000 free minutes a month, four runs a day.) No payment method on the account, so GitHub could never bill |
 | Online version: hosting | €0 | Firebase Hosting Spark plan (10 GB stored, 360 MB a day served), static files only, no billing account linked |
-| Online version: database storage | €0 | `pg_dump` files as release assets of the private repository (no quota, 2 GiB per file) |
+| Online version: database storage | €0 | Encrypted `pg_dump` files as release assets of the repository (no quota, 2 GiB per file) |
 | Full app | €0 | Runs on a Mac (127.0.0.1) when wanted; the earlier remote access used the same Firebase project and a Cloudflare quick tunnel (no account) |
 | Database | €0 | PostgreSQL 17 (Docker image in Actions, Homebrew on a Mac; open source) |
 | Backend | €0 | Python, FastAPI, psycopg, APScheduler, httpx, openpyxl, mcp SDK, google-play-scraper (page parser only) |
@@ -20,7 +20,7 @@ Target: €0 a month in new spending. Status 2026-12-06: **€0**. No card is us
 | Tests | €0 | pytest, Playwright with the installed Chrome |
 | Replaced subscription | saves $399 a month ($4,788 a year) | AppBird.ai Elite, per the planning document |
 
-Costs that would appear only if the setup changes: more Actions minutes than the free 2,000 (a payment method and
-a spending limit above $0 would be needed; instead lower the budget or the number of runs), Firebase Blaze (needed
+Costs that would appear only if the setup changes: making the repository private again with hourly runs (more than
+the free 2,000 minutes a month; go back to four runs a day instead), larger runners (never free), Firebase Blaze (needed
 only for a sign-in or server code), a paid data provider, or an Anthropic API key instead of the subscription. None
 of these is needed.

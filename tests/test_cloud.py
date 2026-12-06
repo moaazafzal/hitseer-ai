@@ -14,7 +14,8 @@ def test_every_job_has_one_place_in_the_cloud():
     placed = [n for names in cloud.LANES.values() for n in names] + cloud.ANALYZE + sorted(cloud.SKIP)
     assert sorted(set(placed)) == sorted(jobs.JOBS), "a job missing here never runs in the cloud"
     assert len(placed) == len(set(placed)), "a job in two places would run twice at once"
-    assert cloud.EVERY_RUN <= {n for names in cloud.LANES.values() for n in names}
+    assert cloud.EVERY_RUN | cloud.ROTATING <= {n for names in cloud.LANES.values() for n in names}
+    assert not cloud.EVERY_RUN & cloud.ROTATING
 
 
 def test_periods_follow_the_schedules(monkeypatch):
@@ -31,24 +32,52 @@ def test_every_real_schedule_has_a_period():
 
 def test_when_a_job_is_due(monkeypatch):
     sched = {"apple_enrich": {"trigger": "interval", "minutes": 20}, "backup": {"trigger": "cron", "hour": 3},
-             "daily": {"trigger": "cron", "hour": 6}, "weekly": {"trigger": "cron", "day_of_week": "sun", "hour": 4}}
+             "daily": {"trigger": "cron", "hour": 6}, "weekly": {"trigger": "cron", "day_of_week": "sun", "hour": 4},
+             "hourly": {"trigger": "interval", "minutes": 60}}
     monkeypatch.setattr(cloud, "JOBS", {k: SimpleNamespace(schedule=v) for k, v in sched.items()})
+    monkeypatch.setattr(cloud, "RUN_EVERY_H", 1.0)
     assert cloud.is_due("apple_enrich", NOW, {"apple_enrich": NOW})  # queue work gets time in every run
     assert not cloud.is_due("backup", NOW, {})  # the workflow saves the database itself
     assert not cloud.is_due("unknown", NOW, {})
     assert cloud.is_due("daily", NOW, {})  # never ran
-    # Runs come about every 6 hours: a daily job is due from 21 hours on, not 24.
+    # Hourly runs: a daily job is due at the run nearest 24 hours after its last one, from 23.5 hours on.
+    assert cloud.is_due("daily", NOW, {"daily": NOW - timedelta(hours=23.5)})
+    assert not cloud.is_due("daily", NOW, {"daily": NOW - timedelta(hours=23)})
+    assert not cloud.is_due("weekly", NOW, {"weekly": NOW - timedelta(hours=167)})
+    assert cloud.is_due("weekly", NOW, {"weekly": NOW - timedelta(hours=167.5)})
+    # A run GitHub started late is followed by one sooner than an hour: an hourly job skips it below 45 minutes.
+    assert not cloud.is_due("hourly", NOW, {"hourly": NOW - timedelta(minutes=40)})
+    assert cloud.is_due("hourly", NOW, {"hourly": NOW - timedelta(minutes=45)})
+    # Six-hourly runs (SCOUT_CLOUD_EVERY_H=6): a daily job is due from 21 hours on, not 24.
+    monkeypatch.setattr(cloud, "RUN_EVERY_H", 6.0)
     assert cloud.is_due("daily", NOW, {"daily": NOW - timedelta(hours=21)})
     assert not cloud.is_due("daily", NOW, {"daily": NOW - timedelta(hours=20)})
     assert not cloud.is_due("weekly", NOW, {"weekly": NOW - timedelta(days=6)})
     assert cloud.is_due("weekly", NOW, {"weekly": NOW - timedelta(hours=166)})
 
 
+def test_rotating_jobs_finish_their_cycle_then_wait_for_their_period(monkeypatch):
+    monkeypatch.setattr(cloud, "RUN_EVERY_H", 1.0)
+    last = {"apple_charts_daily": NOW, "apple_new_apps": NOW}  # both ran in the run before
+
+    def cycle(left: int, started_h_ago: float) -> dict:
+        return {"left": left, "started_at": (NOW - timedelta(hours=started_h_ago)).isoformat()}
+
+    assert cloud.is_due("apple_charts_daily", NOW, last, {"apple_charts_daily": cycle(40, 2)})  # open: continue
+    assert not cloud.is_due("apple_charts_daily", NOW, last, {"apple_charts_daily": cycle(0, 23)})  # complete
+    assert cloud.is_due("apple_charts_daily", NOW, last, {"apple_charts_daily": cycle(0, 23.5)})  # next day's cycle
+    assert cloud.is_due("apple_charts_daily", NOW, last, {})  # no cycle yet: start one
+    assert not cloud.is_due("apple_new_apps", NOW, last, {"apple_new_apps": cycle(0, 11)})  # twice a day
+    assert cloud.is_due("apple_new_apps", NOW, last, {"apple_new_apps": cycle(0, 11.5)})
+    assert cloud.is_due("apple_new_apps", NOW, last, {"apple_new_apps": {"left": 0, "started_at": "garbage"}})
+
+
 def test_plan_puts_due_jobs_in_their_lanes():
-    fresh = cloud.plan(NOW, {n: NOW for n in jobs.JOBS})
+    complete = {n: {"left": 0, "started_at": NOW.isoformat()} for n in cloud.ROTATING}
+    fresh = cloud.plan(NOW, {n: NOW for n in jobs.JOBS}, complete)
     assert set(fresh) == set(cloud.LANES) | {"analyze"}
     assert {n for names in fresh.values() for n in names} == set(cloud.EVERY_RUN)
-    first = cloud.plan(NOW, {})
+    first = cloud.plan(NOW, {}, {})
     assert {n for names in first.values() for n in names} == set(jobs.JOBS) - cloud.SKIP
 
 
@@ -84,7 +113,7 @@ def test_deadline_stops_long_loops():
 
 
 def test_rotating_cursor_continues_where_the_last_run_stopped(database):
-    database.x("DELETE FROM kv WHERE key = 'cursor:test_rotation'")
+    database.x("DELETE FROM kv WHERE key IN ('cursor:test_rotation', 'cycle:test_rotation')")
     items = ["a", "b", "c", "d"]
     seen = []
     for x in jobs._rotating("test_rotation", items):
@@ -92,8 +121,16 @@ def test_rotating_cursor_continues_where_the_last_run_stopped(database):
             break  # out of time before the third item: it comes first next time
         seen.append(x)
     assert seen == ["a", "b"]
-    assert list(jobs._rotating("test_rotation", items)) == ["c", "d", "a", "b"]
-    assert next(jobs._rotating("test_rotation", items)) == "c"  # a full cycle ends where it began
+    cycle = jobs.rotation_cycle("test_rotation")
+    assert cycle["left"] == 2 and cycle["started_at"] and "done_at" not in cycle  # still open
+    assert list(jobs._rotating("test_rotation", items)) == ["c", "d"]  # the open cycle ends; no item twice
+    done = jobs.rotation_cycle("test_rotation")
+    assert done["left"] == 0 and done["done_at"] and done["started_at"] == cycle["started_at"]
+    assert list(jobs._rotating("test_rotation", items)) == ["a", "b", "c", "d"]  # a new cycle: one full pass
+    started = datetime.fromisoformat(jobs.rotation_cycle("test_rotation")["started_at"])
+    assert started > datetime.fromisoformat(cycle["started_at"])
+    assert next(jobs._rotating("test_rotation", items)) == "a"
+    assert list(jobs._rotating("test_rotation", items[:1])) == ["a"]  # the list shrank: never more than it holds
     assert list(jobs._rotating("test_rotation", [])) == []
 
 

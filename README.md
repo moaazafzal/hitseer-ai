@@ -8,8 +8,8 @@ where no free, permitted data source exists, the app says so instead of showing 
 Formerly "Aqua Scout" and, for a day, "Hitvane" (renamed 2026-12-06; code names such as the `scout` package and
 the `aquascout` database are unchanged, see [Docs/AGENTS.md](Docs/AGENTS.md#name)).
 
-- Online, no Mac needed: <https://hitseer-ai.web.app>, a read-only copy updated about four times a day by GitHub
-  Actions ([cloud version](Docs/CLOUD.md))
+- Online, no Mac needed: <https://hitseer-ai.web.app>, a read-only copy updated about every hour by GitHub Actions
+  ([cloud version](Docs/CLOUD.md))
 - Full app (AI, X-Ray, watchlists, alerts, edits) when it runs on a Mac: <http://127.0.0.1:8710>
 - REST API: <http://127.0.0.1:8710/api/docs>
 - MCP server for Claude Code and other agents: `python -m scout mcp` (29 read-only tools)
@@ -76,18 +76,20 @@ The server mounts `web/dist/assets` at start, so restart it after the first `npm
 ## Online version (no Mac needed)
 
 <https://hitseer-ai.web.app> needs nothing on the Mac. A GitHub Actions workflow (`.github/workflows/cloud.yml`)
-runs four times a day (00:17, 06:17, 12:17, 18:17 UTC): it restores the database from the private release `db`,
-collects for 7 minutes, analyses, saves the database and publishes the web app with the data as static files to
-Firebase Hosting (free Spark plan). Everything to read works online: dashboards, feeds, charts, movers, search with
-all filters, game, studio and publisher pages, pulse, opportunities, ads, X-Ray reports. AI, new X-Ray scans,
+runs every hour at :17 UTC: it restores the database from the release `db` (an encrypted dump), collects for 7
+minutes, analyses, saves the database encrypted and publishes the web app with the data as static files to Firebase
+Hosting (free Spark plan). Daily charts, new-app feeds and reviews still run once (or twice) a day: their cycle
+spans as many hourly runs as it needs. Everything to read works online: dashboards, feeds, charts, movers, search
+with all filters, game, studio and publisher pages, pulse, opportunities, ads, X-Ray reports. AI, new X-Ray scans,
 watchlists, alerts, edits, exports, the REST API and MCP need the full app on a Mac. Anyone with the link can read
-the site (no sign-in; `noindex`); only market data is exported. Details, limits (2,000 free Actions minutes a month,
-Firebase transfer) and how to run it: [Docs/CLOUD.md](Docs/CLOUD.md).
+the site (no sign-in; `noindex`); only market data is exported. The repository is public, so Actions minutes are
+free without a limit. Details, limits (GitHub's terms, the 60-day schedule pause, Firebase transfer), the database
+key and how to run it: [Docs/CLOUD.md](Docs/CLOUD.md).
 
 ```bash
-gh run list --workflow cloud                 # recent runs
-gh workflow run cloud                        # run now (-f publish_only=true: republish without collecting)
-gh workflow disable cloud                    # pause it, e.g. while the full app collects on a Mac
+gh run list --workflow cloud.yml             # recent runs
+gh workflow run cloud.yml                    # run now (-f publish_only=true: republish without collecting)
+gh workflow disable cloud.yml                # pause it, e.g. while the full app collects on a Mac
 ```
 
 ## Remote access (replaced by the online version)
@@ -149,7 +151,7 @@ Add them to `.env`, then restart the worker and the server.
 ## Tests
 
 ```bash
-.venv/bin/python -m pytest                 # 166 offline tests; uses the aquascout_test database (dropped + recreated)
+.venv/bin/python -m pytest                 # 167 offline tests; uses the aquascout_test database (dropped + recreated)
 .venv/bin/python -m pytest -m live         # 5 live checks: one polite request per store
 .venv/bin/python scripts/screenshots.py OUT_DIR [--dark] [--pages /,/radar]   # every page, console + API errors
 .venv/bin/python scripts/online_check.py web/dist-static DATA_DIR             # every page of the online version
@@ -195,8 +197,11 @@ data/               local only, never committed: backups, logs, X-Ray output, se
 - X-Ray and Game DNA output is for internal analysis only: never ship or redistribute extracted material.
 - `data/` holds the admin password, the session key and backups (nightly `pg_dump`, newest 5 kept). It is in
   `.gitignore`.
-- The online version's database dump lives in the release `db` of this private repository and contains everything
-  (also password hashes and AI prompts): keep the repository private. The website itself gets market data only.
+- The online version's database dump lives in the release `db` of this public repository and contains everything
+  (also password hashes and AI prompts), so it is only ever stored encrypted (AES-256; the key is the repository
+  secret `DB_KEY`, the owner's copy is `data/cloud-db-key.txt`). Never upload a dump unencrypted. The website itself
+  gets market data only.
+- Public does not mean open source: there is no licence file, all rights are reserved.
 
 ## Docs
 

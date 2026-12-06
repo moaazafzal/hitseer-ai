@@ -7,10 +7,10 @@ every feature's status is in [FEATURE_PARITY.md](FEATURE_PARITY.md).
 
 | | |
 | --- | --- |
-| Online | LIVE since 2026-12-06 10:30 CET: <https://hitseer-ai.web.app>, read-only build published by the GitHub Actions workflow `cloud` four times a day (00:17, 06:17, 12:17, 18:17 UTC); database in the private release `db`; Firebase Spark, no billing. Nothing runs on the Mac |
+| Online | LIVE since 2026-12-06 10:30 CET: <https://hitseer-ai.web.app>, read-only build published by the GitHub Actions workflow `cloud` every hour at :17 UTC (since 2026-12-06 evening; four times a day before); database as an encrypted dump in the release `db` (key: secret `DB_KEY`, owner's copy `data/cloud-db-key.txt`); Firebase Spark, no billing. Nothing runs on the Mac |
 | Full app | <http://127.0.0.1:8710> only when started on a Mac (pause the workflow first, CLOUD.md). The Mac's worker, server and tunnel were stopped on 2026-12-06; its database is an older copy |
-| Tests | 166 offline passed, 5 live passed (2026-12-05); online version: all 37 pages fine at 320, 390 and 1280 px, live site included |
-| Repo | github.com/moaazafzal/hitseer-ai (private) |
+| Tests | 167 offline passed (2026-12-06), 5 live passed (2026-12-05); online version: all 37 pages fine at 320, 390 and 1280 px, live site included |
+| Repo | github.com/moaazafzal/hitseer-ai, public since 2026-12-06 (free Actions minutes; no licence, all rights reserved) |
 
 ## Data after the first collection day (22:30)
 
@@ -32,6 +32,17 @@ every feature's status is in [FEATURE_PARITY.md](FEATURE_PARITY.md).
 
 ### 2026-12-06
 
+- **Public repository, hourly runs** (owner: "option 1, make it public and hourly", after asking for a free way
+  without the 2,000-minute limit). Before the switch: history and files checked for keys, tokens and personal
+  details (none; the commit e-mail is already public on the owner's other repositories); the release `db` was the
+  only private data, so `deploy/cloud/db.sh` now encrypts every dump (AES-256-CBC, PBKDF2 200,000 iterations, key
+  from `SCOUT_DB_KEY` = secret `DB_KEY`, given only to the restore and save steps) and gained `fetch`. The two
+  existing dumps were encrypted, uploaded as `aquascout.dump.enc` / `aquascout-prev.dump.enc`, checked byte for byte
+  after decrypting, and the unencrypted ones deleted from the release. Hourly runs would have captured the daily
+  charts up to 24 times a day, so list-walking jobs now keep a cycle (`ROTATING`, kv `cycle:<job>`): a cycle spans
+  as many runs as it needs, no item twice, and the next one starts when the job's period has passed; other jobs are
+  due from `period - RUN_EVERY_H / 2` (`SCOUT_CLOUD_EVERY_H=1`). The workflow makes an empty commit after 45 days
+  without a push, because GitHub pauses schedules of public repositories after 60 quiet days.
 - **Switch-over done** (owner approved creating the deploy key and keeping 5 Hosting releases). Local worker
   stopped 09:13 UTC with no job running, database dumped (58 MB, 27,216 games; test restore clean) and uploaded to
   the release `db`; service account `github-deploy` (role Firebase Hosting Admin only), its JSON key stored as the
@@ -171,9 +182,9 @@ every feature's status is in [FEATURE_PARITY.md](FEATURE_PARITY.md).
 
 ## Open
 
-1. After a week of cloud runs: check the Actions minutes (Settings → Billing and licensing → Usage; 2,000 a month
-   for all private repositories) and how much each run collects; tune `--budget` or the schedule
-   ([CLOUD.md](CLOUD.md#limits-and-cost-0)).
+1. After a few days of hourly runs: check that runs start (GitHub delays or skips some), how much each collects
+   and whether the daily cycles complete (`kv` `cycle:apple_charts_daily`); tune `--budget`
+   ([CLOUD.md](CLOUD.md#limits-and-cost-0)). Owner: keep a copy of `data/cloud-db-key.txt` in a password manager.
 2. Owner: free tokens for Meta Ad Library, εxodus, Steam (see README); in the cloud they go into repository secrets
    and the workflow's `env`.
 3. Review Movers / Opportunities once 7-14 days of history exist (Movers already works on hours of history).

@@ -1,7 +1,7 @@
 # Remote access (Firebase launcher + Cloudflare tunnel)
 
 > **Switched off on 2026-12-06, replaced by the [online version](CLOUD.md).** <https://hitseer-ai.web.app> is now a
-> read-only build of the app that GitHub Actions publishes four times a day; nothing runs on the Mac. The launcher and
+> read-only build of the app that GitHub Actions publishes every hour; nothing runs on the Mac. The launcher and
 > the tunnel below use the same Firebase project, so `remote_publish` would deploy the launcher over the website:
 > `SCOUT_REMOTE_ENABLED=false` stays set and the tunnel and the local server were stopped on 2026-12-06. This page is kept for running the full app
 > remotely from a Mac again (pause the cloud workflow and use another Firebase project or site first).

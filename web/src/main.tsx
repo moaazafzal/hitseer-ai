@@ -61,7 +61,7 @@ const qc = new QueryClient({ defaultOptions: { queries: { staleTime: 60_000, ret
 
 // The online version is read-only: these pages need the full app (its own database, Claude, the X-Ray tools).
 function FullAppOnly({ title }: { title: string }) {
-  return <Page title={title}><Notice>This page is part of the full app. The online version is read-only: it shows the collected market data, updated about four times a day.</Notice></Page>;
+  return <Page title={title}><Notice>This page is part of the full app. The online version is read-only: it shows the collected market data, updated about every hour.</Notice></Page>;
 }
 
 function NotFound() {

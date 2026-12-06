@@ -89,20 +89,41 @@ def _out_of_time(stats: dict | None = None) -> bool:
     return late
 
 
+def _kv_put(key: str, value) -> None:
+    db.x("""INSERT INTO kv(key, value, updated_at) VALUES (%s, %s, now())
+            ON CONFLICT (key) DO UPDATE SET value=EXCLUDED.value, updated_at=now()""", (key, db.j(value)))
+
+
+def rotation_cycle(key: str) -> dict:
+    """The current cycle of a rotating job: {"left": items still to do (0 = complete), "started_at", "done_at"}."""
+    row = db.q1("SELECT value FROM kv WHERE key=%s", (f"cycle:{key}",))
+    value = (row or {}).get("value")
+    return value if isinstance(value, dict) else {}
+
+
 def _rotating(key: str, items: list):
-    """Yield items starting where the previous run stopped (cursor in kv), wrapping around once. A run that hits its
-    deadline leaves the cursor at the first item it did not finish, so a cycle completes over several short runs."""
+    """Yield the items of the current cycle, starting where the previous run stopped (cursor in kv). A cycle is one
+    pass over all items: a run continues an open cycle or else starts a new one, and ends when the cycle is complete,
+    so no run takes an item twice. A run that hits its deadline leaves the cursor at the first item it did not finish
+    and the cycle open, so a cycle completes over several short runs. Cloud runs start the next cycle only when the
+    job's period has passed since the last one began (scout/cloud.py), so hourly runs keep a daily job daily."""
     n = len(items)
     if not n:
         return
     row = db.q1("SELECT value FROM kv WHERE key=%s", (f"cursor:{key}",))
     start = int((row or {}).get("value") or 0) % n if row else 0
-    for k in range(n):
+    cycle = rotation_cycle(key)
+    if not cycle.get("left"):
+        cycle = {"left": n, "started_at": datetime.now(timezone.utc).isoformat()}
+    todo = min(int(cycle["left"]), n)  # the list may have shrunk since the cycle began
+    for k in range(todo):
         i = (start + k) % n
         yield items[i]
-        db.x("""INSERT INTO kv(key, value, updated_at) VALUES (%s, %s, now())
-                ON CONFLICT (key) DO UPDATE SET value=EXCLUDED.value, updated_at=now()""",
-             (f"cursor:{key}", db.j((i + 1) % n)))
+        cycle["left"] = todo - k - 1
+        if not cycle["left"]:
+            cycle["done_at"] = datetime.now(timezone.utc).isoformat()
+        _kv_put(f"cursor:{key}", (i + 1) % n)
+        _kv_put(f"cycle:{key}", cycle)
 
 
 def _errors(stats: dict, msg: str) -> None:

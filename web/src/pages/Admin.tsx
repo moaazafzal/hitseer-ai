@@ -31,7 +31,7 @@ export function Health({ user }: { user: any }) {
         <Card><div className="pt-3 text-[12px] text-ink-2">Database</div><div className="text-[20px] font-semibold">{fmtInt(h.db_size_mb)} MB</div></Card>
         {STATIC ? <>
           {/* The online copy has no disk or backups of its own: show how fresh it is instead. */}
-          <Card><div className="pt-3 text-[12px] text-ink-2">Online data</div><div className="text-[15px] font-semibold mt-1">{ago(user.data_at)}</div><div className="text-[12px] text-ink-2">published about every 6 hours</div></Card>
+          <Card><div className="pt-3 text-[12px] text-ink-2">Online data</div><div className="text-[15px] font-semibold mt-1">{ago(user.data_at)}</div><div className="text-[12px] text-ink-2">published about every hour</div></Card>
           <Card><div className="pt-3 text-[12px] text-ink-2">Last collection</div><div className="text-[15px] font-semibold mt-1">{ago(user.collected_at)}</div><div className="text-[12px] text-ink-2">newest finished job</div></Card>
         </> : <>
           <Card><div className="pt-3 text-[12px] text-ink-2">Disk free</div><div className={`text-[20px] font-semibold ${h.disk_free_gb < h.disk_guard_gb + 3 ? "text-bad" : ""}`}>{h.disk_free_gb} GB</div><div className="text-[12px] text-ink-2">guard at {h.disk_guard_gb} GB</div></Card>
@@ -40,7 +40,7 @@ export function Health({ user }: { user: any }) {
         <Card><div className="pt-3 text-[12px] text-ink-2">AI</div><div className="text-[15px] font-semibold mt-1">{h.ai.ready ? `${h.ai.provider} ready` : "off"}</div><div className="text-[12px] text-ink-2">{h.ai.reason || ""}</div></Card>
         <Card><div className="pt-3 text-[12px] text-ink-2">Discovery queue</div><div className="text-[20px] font-semibold">{fmtInt(h.queue.filter((x: any) => x.outcome === "pending").reduce((s: number, x: any) => s + Number(x.n), 0))}</div><div className="text-[12px] text-ink-2">apps waiting for a first fetch</div></Card>
       </div>
-      {STATIC && <p className="text-[13px] text-ink-2">Online, due jobs run in the cloud runs about every 6 hours, each within a time budget; the schedule column shows how often the full app runs them.</p>}
+      {STATIC && <p className="text-[13px] text-ink-2">Online, due jobs run in the hourly cloud runs, each within a time budget; a daily or weekly job runs in the run nearest its period. The schedule column shows how often the full app runs them.</p>}
       {groups.map((g) => (
         <Card key={g} title={`Jobs · ${g}`}>
           <div className="overflow-x-auto">

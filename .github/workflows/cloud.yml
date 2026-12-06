@@ -1,11 +1,11 @@
-# The cloud version (Docs/CLOUD.md): about four times a day this workflow restores the database from the private
-# release "db", collects for a fixed time budget, saves the database again and publishes the read-only website
-# to Firebase Hosting (https://hitseer-ai.web.app). Nothing runs on the Mac.
+# The cloud version (Docs/CLOUD.md): about every hour this workflow restores the database from the release "db"
+# (an encrypted dump; the key is the secret DB_KEY), collects for a fixed time budget, saves the database again and
+# publishes the read-only website to Firebase Hosting (https://hitseer-ai.web.app). Nothing runs on the Mac.
 name: cloud
 
 on:
   schedule:
-    - cron: "17 0,6,12,18 * * *" # UTC; GitHub may start scheduled runs a few minutes late
+    - cron: "17 * * * *" # hourly; GitHub may start scheduled runs late or skip one when it is busy
   workflow_dispatch:
     inputs:
       budget:
@@ -37,6 +37,7 @@ jobs:
       SCOUT_OPEN_ACCESS: "false"
       SCOUT_APPLE_ENRICH_PER_RUN: "6000"
       SCOUT_DB_POOL_MAX: "30"
+      SCOUT_CLOUD_EVERY_H: "1" # hours between runs, as in the cron above
     steps:
       - uses: actions/checkout@v4
 
@@ -48,6 +49,8 @@ jobs:
 
       - name: Restore the database
         id: restore
+        env:
+          SCOUT_DB_KEY: ${{ secrets.DB_KEY }} # only the steps that read or write the dump get the key
         run: deploy/cloud/db.sh restore
 
       - uses: actions/setup-python@v5
@@ -65,6 +68,8 @@ jobs:
 
       - name: Save the database
         if: ${{ !cancelled() && steps.restore.outcome == 'success' && !inputs.publish_only }}
+        env:
+          SCOUT_DB_KEY: ${{ secrets.DB_KEY }}
         run: deploy/cloud/db.sh save
 
       - uses: actions/setup-node@v4
@@ -92,3 +97,16 @@ jobs:
           projectId: hitseer-ai
           channelId: live
           entryPoint: deploy/cloud
+
+      - name: Keep the schedule alive
+        # GitHub pauses the schedule of a public repository after 60 days without activity. When nothing was pushed
+        # for 45 days, an empty commit keeps the hourly runs going (it starts no workflow).
+        if: ${{ !cancelled() && github.event_name == 'schedule' }}
+        run: |
+          quiet_days=$(( ($(date +%s) - $(git log -1 --format=%ct)) / 86400 ))
+          if [ "$quiet_days" -ge 45 ]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git commit --allow-empty -m "Keep the hourly cloud runs scheduled ($quiet_days days without a push)"
+            git push origin "HEAD:$GITHUB_REF" || echo "::warning::keep-alive push failed; the next run tries again"
+          fi

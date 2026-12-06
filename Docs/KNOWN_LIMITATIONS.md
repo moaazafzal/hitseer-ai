@@ -69,11 +69,15 @@ Details in [CLOUD.md](CLOUD.md).
   MCP need the full app on a Mac. Their pages are hidden online.
 - **No sign-in.** Firebase Hosting serves static files, so anyone with the link can read the site (`noindex`, linked
   from nowhere). Only market data is exported; private tables never are.
-- **About four updates a day**, each a 7-minute collection window, so one run covers less than the Mac did in six
-  hours; rotating cursors continue the next run. GitHub may start scheduled runs late or skip one.
-- **Free quotas.** 2,000 GitHub Actions minutes a month for all private repositories of the account (four runs use
-  about 1,800); when they run out, the data stays at the last run until the next month. Firebase Spark serves
-  360 MB a day; a busy day can use it up (the app index alone is 3.2 MB compressed per visit).
+- **About one update an hour**, each a 7-minute collection window (about 2.8 hours of collection a day, less than
+  the Mac's worker ran); daily charts, new-app feeds and reviews spread their cycle over several runs. GitHub may
+  start scheduled runs late or skip some (on 2026-12-06 one run started 3.5 hours late and two never started).
+- **GitHub's rules for a public repository.** Actions minutes are free, but only for work on this project (build,
+  test, publish), so the workflow must stay a short hourly run, never a nonstop service. GitHub pauses the schedule
+  after 60 days without activity; the workflow commits an empty change after 45 quiet days. Everything in the
+  repository is readable by anyone, which is why the database dumps are encrypted.
+- **Free quotas.** Firebase Spark serves 360 MB a day; a busy day can use it up (the app index alone is 3.2 MB
+  compressed per visit).
 - **Shared runner addresses** may be throttled by Apple or Google sooner than a home connection; errors show on
   Data health.
 - **Answers differ slightly from the full app:** text search does not read descriptions; feeds cover 30 days; rank

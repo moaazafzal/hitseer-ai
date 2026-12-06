@@ -111,7 +111,7 @@ export function Shell({ user, children }: { user: any; children: ReactNode }) {
               {!STATIC && <Link to="/alerts" className="px-2 py-1 rounded-md hover:bg-surface-2 whitespace-nowrap" title="Alerts">🔔{unread.data?.unread ? <span className="ml-1 text-accent font-semibold">{unread.data.unread}</span> : null}</Link>}
               <button className="px-2 py-1 rounded-md hover:bg-surface-2" onClick={() => setTheme(theme === "dark" ? "light" : "dark")} title="Toggle dark mode">{theme === "dark" ? "☀︎" : "☾"}</button>
               {STATIC
-                ? <span className="text-ink-2 hidden sm:inline whitespace-nowrap" title="Read-only online version: new data about four times a day">read-only · updated {ago(user.collected_at)}</span>
+                ? <span className="text-ink-2 hidden sm:inline whitespace-nowrap" title="Read-only online version: new data about every hour">read-only · updated {ago(user.collected_at)}</span>
                 : <span className="text-ink-2 hidden sm:inline" title={user.open ? "Open access: no sign-in (SCOUT_OPEN_ACCESS)" : undefined}>{user.open ? "open access" : user.username} · {user.role}</span>}
               {!user.open && <button className="px-2 py-1 rounded-md hover:bg-surface-2 text-ink-2" onClick={logout}>Log out</button>}
             </div>

@@ -5,17 +5,18 @@ Tool-neutral notes for whoever works on this repo next (Claude Code, Codex, a pe
 
 ## What this is
 
-A private, self-hosted market intelligence platform for mobile and PC games, built to replace an AppBird.ai
-subscription at €0. One Postgres database, a Python worker that collects and analyses on a schedule, a FastAPI
+A personal, self-hosted market intelligence platform for mobile and PC games, built to replace an AppBird.ai
+subscription at €0. The repository is public (since 2026-12-06, for free Actions minutes) but not open source: no
+licence file, all rights reserved. One Postgres database, a Python worker that collects and analyses on a schedule, a FastAPI
 server with a React UI, an MCP server so AI agents can query the data, and AI features that run on the local Claude
 Code CLI (the owner's subscription) or Ollama.
 
 It runs in two ways from the same code:
 
 - **Online version (live since 2026-12-06, no Mac needed):** a GitHub Actions workflow restores the database from
-  the private release `db`, collects for a fixed time, saves it and publishes a read-only build of the web app with
-  its data as static JSON to <https://hitseer-ai.web.app> (Firebase Hosting, Spark), four times a day. The cloud
-  database is the live one; a database on a Mac is a stale copy unless it was restored from the release.
+  the release `db` (an encrypted dump), collects for a fixed time, saves it and publishes a read-only build of the
+  web app with its data as static JSON to <https://hitseer-ai.web.app> (Firebase Hosting, Spark), about every hour.
+  The cloud database is the live one; a database on a Mac is a stale copy unless it was restored from the release.
   [CLOUD.md](CLOUD.md).
 - **Full app on a Mac:** worker + server bound to 127.0.0.1, with AI, X-Ray, watchlists, alerts, REST API and MCP.
   The earlier tunnel-based remote access ([REMOTE_ACCESS.md](REMOTE_ACCESS.md)) is switched off because its
@@ -68,7 +69,7 @@ labels are `com.hitseer.worker` / `com.hitseer.server` / `com.hitseer.tunnel`; t
 | `scout/ingest.py` | Records into `apps`, `developers`, `app_snapshots`, `app_versions`, `app_events`; change detection |
 | `scout/analysis/` | `tags.py` (rule tags + `TAGS_EXPR`), `publishers.py` (evidence + noisy-OR), `radar.py`, `opportunity.py`, `alerts.py`, `countries.py` |
 | `scout/jobs.py`, `scout/worker.py` | 29 scheduled jobs (APScheduler), one Postgres advisory lock per job, `job_runs` history; `set_deadline` / `_out_of_time` / `_rotating` for time-boxed cloud runs |
-| `scout/cloud.py` | Cloud runs: six collection lanes in parallel threads, due rules from the Mac schedules, deadlines (`python -m scout cloud-run`) |
+| `scout/cloud.py` | Cloud runs: six collection lanes in parallel threads, due rules from the Mac schedules (`EVERY_RUN`, `ROTATING` cycles, `RUN_EVERY_H` = hours between runs), deadlines (`python -m scout cloud-run`) |
 | `scout/static_export.py` | Data files of the online version (`python -m scout export-static DIR`): columnar indexes, per-game and per-studio bundles, chart runs, saved API answers; never private tables |
 | `scout/queries.py` | Read queries shared by the API and MCP (`_where` = every search filter) |
 | `scout/api/main.py` | FastAPI: auth (session + CSRF, API keys, roles), 79 endpoints, CSV/XLSX export, SPA fallback |
@@ -78,11 +79,11 @@ labels are `com.hitseer.worker` / `com.hitseer.server` / `com.hitseer.tunnel`; t
 | `scout/tracking.py` | Track an app by URL/id, refresh one app, App Store search |
 | `scout/remote.py` | Remote access: tunnel address from cloudflared's metrics, launcher build + `firebase deploy` (job `remote_publish`) |
 | `deploy/firebase/` | Old launcher page for remote access (Firebase Hosting); built into `data/firebase/` at deploy. Not used while the online version is live |
-| `deploy/cloud/` | Online version: `db.sh` (restore / save / seed the dump in the release `db`), `firebase.json` (SPA rewrite, headers); the workflow builds `site/` here |
-| `.github/workflows/cloud.yml` | The cloud run: Postgres in Docker, restore, `cloud-run`, save, `build:static`, `export-static`, Firebase deploy |
+| `deploy/cloud/` | Online version: `db.sh` (restore / save / seed / fetch the encrypted dump in the release `db`, key `SCOUT_DB_KEY`), `firebase.json` (SPA rewrite, headers); the workflow builds `site/` here |
+| `.github/workflows/cloud.yml` | The hourly cloud run: Postgres in Docker, restore, `cloud-run`, save, `build:static`, `export-static`, Firebase deploy, keep-alive commit after 45 quiet days |
 | `web/src/` | React 19 + Vite + Tailwind 4 + ECharts 6. `main.tsx` routes (pages lazy-loaded), `components/ui.tsx` shared UI, `components/Chart.tsx`, `components/Video.tsx` (preview player, hls.js on demand), `pages/*`. `static.ts`: the API answered in the browser from the exported JSON in static builds (`npm run build:static`, flag `STATIC` in `brand.ts`) |
 | `tests/` | pytest suite (offline + `live` marker), fixtures |
-| `scripts/` | `install-launchd.sh` (worker, server, tunnel), `remote.sh` (Cloudflare quick tunnel), `screenshots.py` (Playwright page check of the full app), `online_check.py` (every page of the online version at 390 and 1280 px) |
+| `scripts/` | `install-launchd.sh` (worker, server, tunnel), `remote.sh` (Cloudflare quick tunnel), `screenshots.py` (Playwright page check of the full app), `online_check.py` (every page of the online version at 320, 390 and 1280 px) |
 
 ## Run, test, verify
 
@@ -96,7 +97,7 @@ labels are `com.hitseer.worker` / `com.hitseer.server` / `com.hitseer.tunnel`; t
 # online version (CLOUD.md): build, export and check every page like Firebase serves it
 (cd web && npm run build:static) && .venv/bin/python -m scout export-static /tmp/site-data
 .venv/bin/python scripts/online_check.py web/dist-static /tmp/site-data
-gh run list --workflow cloud                        # cloud runs; gh run view <id> --log for one
+gh run list --workflow cloud.yml                    # cloud runs; gh run view <id> --log for one
 ```
 
 The test database name must end in `_test`; `tests/conftest.py` refuses anything else before it drops it. Tests
@@ -149,7 +150,9 @@ point `SCOUT_DATA_DIR` at a temporary folder so they never touch `data/admin-pas
   the top of each iteration (between requests, never inside a transaction) and, when it walks a fixed list, iterates
   with `_rotating(key, items)` so the next run continues where it stopped. Put the job in a lane, `ANALYZE` or `SKIP`
   in `scout/cloud.py` (a test fails otherwise); a job that takes the next batch of due rows each time may also go in
-  `REPEAT`, so it runs again while its lane has time (never chart or feed captures).
+  `REPEAT`, so it runs again while its lane has time (never chart or feed captures). A job that walks a list once
+  per period goes in `ROTATING` (not `EVERY_RUN`): with hourly runs it would otherwise capture the same charts up to
+  24 times a day. `_rotating` never yields an item twice in one cycle; a cycle spans as many runs as it needs.
 - **Charts in the UI** follow the dataviz rules used throughout: one y-axis, colour follows the entity, a legend only
   for two or more series, a table view on every chart, separate light and dark palettes.
 
@@ -223,9 +226,17 @@ point `SCOUT_DATA_DIR` at a temporary folder so they never touch `data/admin-pas
 - Cloud runs: six lanes each hold a job-lock connection and a query connection, so the workflow sets
   `SCOUT_DB_POOL_MAX=30` (default 12). The runner's own `pg_dump` is older than Postgres 17, so `deploy/cloud/db.sh`
   runs `pg_dump` / `pg_restore` inside the `pg` container. `save` refuses a database with fewer than 1,000 apps.
-- The release `db` holds the whole database (password hashes, AI prompts): the repository must stay private.
+- The repository is public and the release `db` holds the whole database (password hashes, AI prompts), so
+  `deploy/cloud/db.sh` only ever uploads it encrypted (AES-256, `openssl enc -pbkdf2`, key `SCOUT_DB_KEY` = secret
+  `DB_KEY`; the owner's copy is `data/cloud-db-key.txt`, git-ignored). Never upload a dump unencrypted, never give
+  the key to other steps than restore and save, never print rows, keys or tokens in a step (logs are public).
   `static_export.py` reads market tables only and scrubs local paths (`LOCAL_PATH`); `tests/test_static_export.py`
   seeds private rows and fails if any reaches the export, so add new private data there.
+- Runs are hourly (cron `17 * * * *`); `SCOUT_CLOUD_EVERY_H` in the workflow must match the cron, or daily jobs come
+  due at the wrong run. GitHub pauses the schedule of a public repository after 60 days without activity: the
+  workflow's last step makes an empty commit after 45 quiet days.
+- `gh workflow disable cloud` once answered "Could not find any workflows named cloud": name the file
+  (`gh workflow disable|enable|run cloud.yml`).
 
 ## Handoff checklist after every change
 
@@ -233,5 +244,5 @@ point `SCOUT_DATA_DIR` at a temporary folder so they never touch `data/admin-pas
    if the UI changed).
 2. README, this file and [PROGRESS.md](PROGRESS.md) updated; [FEATURE_PARITY.md](FEATURE_PARITY.md) if a feature
    changed status; [KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md) if a limit appeared or went away.
-3. Commit and push to `moaazafzal/hitseer-ai` (private). A push does not publish the website; the next cloud run
-   does (or `gh workflow run cloud -f publish_only=true`).
+3. Commit and push to `moaazafzal/hitseer-ai` (public: nothing secret in commits, logs or releases). A push does not
+   publish the website; the next hourly run does (or `gh workflow run cloud.yml -f publish_only=true`).

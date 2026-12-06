@@ -1,15 +1,20 @@
 # Cloud version (GitHub Actions + Firebase Hosting)
 
-Since 2026-12-06 HitSeer AI runs without the Mac. About four times a day a GitHub Actions workflow in this private
-repository restores the database, collects for a fixed time, saves the database again and publishes a read-only copy
-of the web app to <https://hitseer-ai.web.app>. The full app (AI, X-Ray, watchlists, alerts, edits, REST API, MCP)
-is the same code and can still run on a Mac ([below](#running-the-full-app-on-a-mac-again)).
+Since 2026-12-06 HitSeer AI runs without the Mac. About every hour a GitHub Actions workflow in this repository
+restores the database, collects for a fixed time, saves the database again and publishes a read-only copy of the web
+app to <https://hitseer-ai.web.app>. The full app (AI, X-Ray, watchlists, alerts, edits, REST API, MCP) is the same
+code and can still run on a Mac ([below](#running-the-full-app-on-a-mac-again)).
+
+The repository is **public** since 2026-12-06 (evening), so the Actions minutes are free without a limit; until then
+it was private, with four runs a day. Everything in it can be read by anyone: code, docs, history, workflow logs and
+the release `db`, whose database dumps are therefore encrypted ([Privacy](#privacy)). It has no licence file, so
+the code is not open source: all rights stay with the owner.
 
 ```
-GitHub Actions, workflow .github/workflows/cloud.yml, 00:17 06:17 12:17 18:17 UTC (+ manual runs)
-  1. Postgres 17 in Docker  <-  release "db": aquascout.dump (pg_dump of the whole database)
+GitHub Actions, workflow .github/workflows/cloud.yml, every hour at :17 UTC (+ manual runs)
+  1. Postgres 17 in Docker  <-  decrypt  <-  release "db": aquascout.dump.enc (pg_dump of the whole database)
   2. python -m scout cloud-run --budget 7 --analyze 2    collect in 6 parallel lanes, then analyse
-  3. pg_dump  ->  release "db" (newest dump + the one before)
+  3. pg_dump  ->  encrypt (secret DB_KEY)  ->  release "db" (newest dump + the one before)
   4. npm run build:static + python -m scout export-static    -> deploy/cloud/site (web app + /data/*.json)
   5. FirebaseExtended/action-hosting-deploy  ->  Firebase Hosting, project hitseer-ai (Spark plan, static files)
 
@@ -42,12 +47,13 @@ The browser does the work the server does in the full app, from exported JSON, s
   every capture of every chart). Install and rating history: 365 days. Reviews: the newest 100 plus the histogram.
 - **Showcase:** the 1,500 best-ranked games with screenshots.
 - **Ties** (equal rank, rating or title) may sort in another order.
-- **Freshness:** data is as old as the last run, normally under 6 hours plus GitHub's start delay.
+- **Freshness:** data is as old as the last run, normally under an hour plus GitHub's start delay.
 
 ## Schedule, budget and what runs
 
-- **When:** cron `17 0,6,12,18 * * *` (UTC; 01:17, 07:17, 13:17, 19:17 in Belgium in winter). GitHub starts
-  scheduled runs late under load (minutes, sometimes more) and can skip one; the next run catches up.
+- **When:** cron `17 * * * *` (every hour at :17 UTC). GitHub starts scheduled runs late under load and skips some:
+  on 2026-12-06, still six-hourly, the 12:17 run started at 15:45 and the 06:17 and 18:17 runs never started. The
+  next run catches up. `SCOUT_CLOUD_EVERY_H` in the workflow must match the cron (hours between runs).
 - **How long:** collection 7 minutes in six lanes at once, then up to 2 minutes of analysis; with restore, save,
   build and deploy the first full run took 9 minutes (2026-12-06; restore 20 s, save 10 s, build and export 25 s,
   deploy 40 s). `timeout-minutes: 35`. Runs never overlap (`concurrency: cloud`).
@@ -57,18 +63,24 @@ The browser does the work the server does in the full app, from exported JSON, s
   the lane's remaining time. When they finish early, the lane's queue jobs (`REPEAT`: `apple_enrich`,
   `apple_discovery`, `apple_pages`, `play_refresh`, `play_discovery`) run again, at most once a minute, until the
   lane's time is up: in the first run `apple_new_apps` found 3,622 new games while `apple_enrich` had already found
-  its queue empty, so they would have waited six hours for their details. A queue job that fails is not repeated in
-  the same run.
-- **Which jobs are due:** queue and rotating jobs (`EVERY_RUN`: App Store charts, new apps, reviews, enrichment,
-  discovery, pages; Play refresh and discovery) get time in every run. Every other job runs when its schedule on
-  the Mac has nearly come round again: after `max(period - 3 h, 0.75 × period)`, so a daily job runs at the first
-  run 21 hours after its last one and a weekly job after 165 hours.
+  its queue empty, so they would have waited for the next run for their details. A queue job that fails is not
+  repeated in the same run.
+- **Which jobs are due** (`cloud.is_due`):
+  - `EVERY_RUN`: the hourly US chart and the queue jobs (App Store enrichment, discovery and pages; Play refresh and
+    discovery) get time in every run.
+  - `ROTATING`: jobs that walk a list (App Store charts per country and genre, new-app feeds of every storefront,
+    reviews) run in every run while their cycle is open, until each item was done once. The next cycle starts
+    when the job's period has passed since the last cycle began (kv `cycle:<job>`), so the daily charts are
+    captured once a day and the new-app feeds twice a day, however many runs a cycle takes.
+  - Every other job runs when its schedule on the Mac has nearly come round again: after
+    `max(period - RUN_EVERY_H / 2, 0.75 × period)`, `RUN_EVERY_H` being `SCOUT_CLOUD_EVERY_H` (1). With hourly runs
+    a daily job runs at the first run 23.5 hours after its last one, a weekly job after 167.5 hours.
 - **Cut-off jobs:** a run starts by marking jobs still `running` in `job_runs` as failed (a run that hit its
   timeout, or the Mac's worker stopped before the dump), as the worker does at its start.
 - **Deadlines:** each job gets a deadline (`jobs.set_deadline`); its loops stop between two requests when time is up
-  and record `stopped_at_deadline`. Jobs that walk a list (App Store charts by country and genre, new-app feeds,
-  reviews) keep a cursor in table `kv` (`cursor:<job>`), so the next run continues where this one stopped. One run
-  does less than the Mac did in six hours; the cycle is covered over several runs.
+  and record `stopped_at_deadline`. Jobs that walk a list keep a cursor (`cursor:<job>`) and their cycle
+  (`cycle:<job>`: items left, start, end) in table `kv`, so the next run continues where this one stopped and no run
+  takes an item twice (`jobs._rotating`).
 - **Not run in the cloud:**
 
 | Job | Why |
@@ -82,23 +94,31 @@ The browser does the work the server does in the full app, from exported JSON, s
 
 - **Settings in the workflow:** `SCOUT_APPLE_ENRICH_PER_RUN=6000` (Lookups per enrichment run, 150 apps each, still
   paced at 15 calls a minute), `SCOUT_DB_POOL_MAX=30` (six lanes hold a lock connection and a query connection
-  each), AI off, remote access and open access off.
+  each), `SCOUT_CLOUD_EVERY_H=1`, AI off, remote access and open access off. `SCOUT_DB_KEY` (from the secret
+  `DB_KEY`) is given only to the restore and save steps, not to the installs, builds or the collector.
 
 ## Limits and cost (€0)
 
-- **GitHub Actions minutes:** a free account gets 2,000 minutes a month for private repositories, shared by all of
-  them. GitHub rounds each run up to whole minutes: four runs of about 10 minutes are about 1,250 minutes a month. Check Settings → Billing and licensing →
-  Usage; if other private repositories use Actions, lower `--budget` or drop to three runs a day (cron
-  `17 0,8,16 * * *`). With no payment method GitHub stops the runs when the minutes are used up (it cannot bill);
-  the website then keeps the last data until the next month.
-- **Release storage:** release assets have no storage quota (each file must stay under 2 GiB). The first dump (2026-12-06,
-  27,216 apps) was 58 MB; it grows with the data; long before 2 GiB, prune snapshots or split the dump.
+- **GitHub Actions minutes:** free and without a limit for public repositories on GitHub's standard runners, so
+  hourly runs (about 24 × 10 = 240 minutes a day) cost nothing. A private repository would get 2,000 minutes a
+  month for all private repositories together: if this one is ever made private again, go back to four runs a day
+  (cron `17 0,6,12,18 * * *` and `SCOUT_CLOUD_EVERY_H: "6"`), about 1,250 minutes a month.
+- **GitHub's terms:** Actions may be used to build, test and publish the repository's own project, not as a general
+  compute service. This workflow runs the project's own code and publishes its website; keep it that way (one run
+  of about 10 minutes an hour, nothing that runs nonstop, nothing unrelated to HitSeer AI).
+- **60 days without activity:** GitHub pauses the schedule of a public repository when nothing happened in it for
+  60 days. The workflow's last step makes an empty commit when nothing was pushed for 45 days. If the schedule was
+  paused anyway: Actions → cloud → Enable workflow, or `gh workflow enable cloud.yml`.
+- **Release storage:** release assets have no storage or bandwidth quota (each file must stay under 2 GiB). Each run
+  uploads one dump (about 62 MB on 2026-12-06, 28,985 apps) and deletes the oldest; it grows with the data; long
+  before 2 GiB, prune snapshots or split the dump.
 - **Firebase Hosting Spark:** 10 GB stored, 360 MB a day served. The site is about 175 MB of JSON (1,440 files,
   about 45 MB compressed); a deploy uploads only changed files. A visitor downloads only what a page needs: the app
   index (`apps.json`, 3.2 MB compressed) once per visit for search pages, a game bundle (about 0.5 MB compressed)
   per game page. Files are served with `no-cache`, so a repeat visit revalidates and gets a 304 when nothing
   changed. When a day's transfer is used up, Firebase stops serving until the next day. Keep few old releases:
-  Firebase console → Hosting → release storage settings (set to 5).
+  Firebase console → Hosting → release storage settings (set to 5). Hourly deploys are fine: each uploads only the
+  files that changed.
 - **Shared runner addresses:** GitHub's runners share IP addresses with many other users. Apple and Google may
   throttle them sooner than a home connection; the pacing is unchanged and errors show on Data health. A source
   that is blocked collects less, nothing is invented.
@@ -106,15 +126,24 @@ The browser does the work the server does in the full app, from exported JSON, s
   paid Blaze plan). Anyone with the link can read it; it is marked `noindex` and linked from nowhere. Only market
   data is exported ([below](#privacy-of-the-export)).
 
-## Privacy of the export
+## Privacy
 
-`scout/static_export.py` never reads users, password hashes, API keys, lists, saved searches, alert rules or AI runs
-(prompts and answers). It drops X-Ray folders, logs and input paths, studio phone numbers, who linked a publisher by
-hand, disk and backup details, and replaces local paths in any text (job errors, notes) with "(local path)".
-`tests/test_static_export.py` seeds all of these and fails if any reaches the files.
+**Export.** `scout/static_export.py` never reads users, password hashes, API keys, lists, saved searches, alert
+rules or AI runs (prompts and answers). It drops X-Ray folders, logs and input paths, studio phone numbers, who
+linked a publisher by hand, disk and backup details, and replaces local paths in any text (job errors, notes) with
+"(local path)". `tests/test_static_export.py` seeds all of these and fails if any reaches the files.
 
-The release `db` holds the **whole** database, including password hashes and AI prompts. Keep the repository
-private; never attach the dump anywhere else.
+**Database dumps.** The release `db` holds the **whole** database, including password hashes and AI prompts, and the
+repository is public, so `deploy/cloud/db.sh` only ever uploads it encrypted: AES-256-CBC with a key derived by
+PBKDF2 (200,000 iterations, random salt), `openssl enc ... -pass env:SCOUT_DB_KEY`, so the key never appears on a
+command line or in a log. The key is the repository secret `DB_KEY`; the owner's copy was written on 2026-12-06 to
+`data/cloud-db-key.txt` on the Mac (outside git) and belongs in a password manager. Without the key no dump can be
+read: losing both the secret and the copy means starting the database again. `db.sh` refuses to run without the
+key, and a dump that does not decrypt to a `pg_dump` archive is never loaded. The unencrypted dumps of the private
+days were deleted from the release before the repository went public.
+
+**Logs.** Workflow logs are public. GitHub masks the secrets it knows; never print rows of the database, keys or
+tokens in a step.
 
 ## Setup (done 2026-12-06; how to redo it)
 
@@ -122,36 +151,45 @@ private; never attach the dump anywhere else.
    console → IAM & Admin → Service accounts), a JSON key, stored as repository secret `FIREBASE_SERVICE_ACCOUNT`:
    `gh secret set FIREBASE_SERVICE_ACCOUNT < key.json`, then delete `key.json`. To rotate: add a new key, set the
    secret again, delete the old key in the console.
-2. **Database:** dump a database with a Postgres 17 client and upload it:
-   `pg_dump -Fc -Z 6 -f /tmp/aquascout.dump aquascout && deploy/cloud/db.sh seed /tmp/aquascout.dump`.
-   `save` refuses to replace the dump with a database of fewer than 1,000 apps (`MIN_APPS`).
-3. **First run:** `gh workflow run cloud`, then `gh run watch`.
+2. **Database key:** `openssl rand -base64 48 | tr -d '\n' > data/cloud-db-key.txt`, then
+   `gh secret set DB_KEY < data/cloud-db-key.txt`; keep the file (or a copy in a password manager). To change the
+   key: `fetch` the newest dump with the old key, set the new secret, `seed` it with the new key, then delete the
+   `aquascout-prev.dump.enc` that still has the old one.
+3. **Database:** dump a database with a Postgres 17 client and upload it encrypted:
+   `pg_dump -Fc -Z 6 -f /tmp/aquascout.dump aquascout`, then
+   `SCOUT_DB_KEY=$(cat data/cloud-db-key.txt) deploy/cloud/db.sh seed /tmp/aquascout.dump` and delete
+   `/tmp/aquascout.dump`. `save` refuses to replace the dump with a database of fewer than 1,000 apps (`MIN_APPS`).
+4. **First run:** `gh workflow run cloud.yml`, then `gh run watch`.
 
 ## Operating it
 
 ```bash
-gh run list --workflow cloud                    # recent runs
+gh run list --workflow cloud.yml                # recent runs
 gh run view <id> --log                          # one run's log (the cloud-run summary lists every job)
-gh workflow run cloud                           # run now (budget input: -f budget=5)
-gh workflow run cloud -f publish_only=true      # republish the saved data without collecting
-gh workflow disable cloud                       # pause (enable to resume)
+gh workflow run cloud.yml                       # run now (budget input: -f budget=5)
+gh workflow run cloud.yml -f publish_only=true  # republish the saved data without collecting
+gh workflow disable cloud.yml                   # pause (gh workflow enable cloud.yml to resume)
 ```
 
+Use the file name `cloud.yml`: `gh workflow disable cloud` once answered "Could not find any workflows named cloud".
+
 - **Data health** on the website lists every job with its last cloud run, errors and `stopped_at_deadline`.
-- **Database rollback:** the release keeps `aquascout-prev.dump`. Delete `aquascout.dump` in the release and the
-  next run restores the previous one. `restore` also falls back by itself when a dump does not load.
+- **Database rollback:** the release keeps `aquascout-prev.dump.enc`. Delete `aquascout.dump.enc` in the release
+  and the next run restores the previous one. `restore` also falls back by itself when a dump does not decrypt or
+  does not load.
 - **Website rollback:** Firebase console → Hosting → release history → Rollback.
-- **Change schedule or budget:** edit the cron line or `--budget` in `.github/workflows/cloud.yml`; keep
-  (minutes per run × runs per month) under the free minutes.
+- **Change schedule or budget:** edit the cron line (and `SCOUT_CLOUD_EVERY_H` with it) or `--budget` in
+  `.github/workflows/cloud.yml`. A run must end well within the hour (now about 10 minutes).
 
 ## Running the full app on a Mac again
 
-1. `gh workflow disable cloud`, so two collectors do not write two diverging databases.
-2. `gh release download db --pattern aquascout.dump --dir /tmp`, then
-   `dropdb aquascout; createdb aquascout; pg_restore --no-owner --no-acl -d aquascout /tmp/aquascout.dump` and
-   `.venv/bin/python -m scout init`.
+1. `gh workflow disable cloud.yml`, so two collectors do not write two diverging databases.
+2. `SCOUT_DB_KEY=$(cat data/cloud-db-key.txt) deploy/cloud/db.sh fetch /tmp/aquascout.dump` (downloads and
+   decrypts the newest dump), then
+   `dropdb aquascout; createdb aquascout; pg_restore --no-owner --no-acl -d aquascout /tmp/aquascout.dump`,
+   `rm /tmp/aquascout.dump` and `.venv/bin/python -m scout init`.
 3. Start the worker and the server as in the README.
-4. Back to the cloud: stop the worker, dump and `deploy/cloud/db.sh seed` as in Setup step 2, `gh workflow enable cloud`.
+4. Back to the cloud: stop the worker, dump and `seed` as in Setup step 3, `gh workflow enable cloud.yml`.
 
 While the cloud website is live, never run a worker with `SCOUT_REMOTE_ENABLED=true`: its `remote_publish` job
 deploys the old tunnel launcher to the same Firebase project, over the website.
@@ -160,11 +198,11 @@ deploys the old tunnel launcher to the same Firebase project, over the website.
 
 | Path | What |
 | --- | --- |
-| `.github/workflows/cloud.yml` | The run: Postgres, restore, collect, save, build, export, deploy |
-| `deploy/cloud/db.sh` | `restore`, `save`, `seed` against the release `db` (uploads first, renames after, so a failed upload loses nothing) |
+| `.github/workflows/cloud.yml` | The run: Postgres, restore, collect, save, build, export, deploy, keep-alive commit |
+| `deploy/cloud/db.sh` | `restore`, `save`, `seed`, `fetch` against the release `db`, encrypting and decrypting with `SCOUT_DB_KEY` (uploads first, renames after, so a failed upload loses nothing) |
 | `deploy/cloud/firebase.json` | Hosting: SPA rewrite, `no-cache`, security headers, `noindex` |
-| `scout/cloud.py` | Lanes, due rules, the time-boxed run (`python -m scout cloud-run [--plan]`) |
-| `scout/jobs.py` | `set_deadline`, `_out_of_time`, `_rotating` (deadlines and cursors used by the jobs) |
+| `scout/cloud.py` | Lanes, due rules (`EVERY_RUN`, `ROTATING`, `RUN_EVERY_H`), the time-boxed run (`python -m scout cloud-run [--plan]`) |
+| `scout/jobs.py` | `set_deadline`, `_out_of_time`, `_rotating`, `rotation_cycle` (deadlines, cursors and cycles used by the jobs) |
 | `scout/static_export.py` | `python -m scout export-static <dir>`: the JSON files below |
 | `web/src/static.ts` | The API in the browser for static builds (`vite build --mode static`, flag `STATIC` in `brand.ts`) |
 | `scripts/online_check.py` | Every page at 320, 390 and 1280 px in headless Chrome, against a built site and an export or against the live site: no script errors, error boxes, spinners or page wider than the screen |
