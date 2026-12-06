@@ -169,9 +169,11 @@ point `SCOUT_DATA_DIR` at a temporary folder so they never touch `data/admin-pas
   behind the tunnel every connection comes from 127.0.0.1.
 - Quick-tunnel addresses change on every cloudflared restart; never hard-code one. The launcher reads
   `endpoint.json`, which `remote_publish` rewrites; `/api/healthz` answers CORS only for `config.REMOTE_ORIGINS`.
-- Agents may not open the Mac to the internet on their own: Claude Code's auto-mode permission check refused
-  `scripts/remote.sh start` (twice, also after the owner asked to fix the launcher) and the LaunchAgent install. Do not
-  work around that (no other way of starting cloudflared); ask the owner to run the command in a terminal.
+- Agents do not open the Mac to the internet on their own: Claude Code's auto-mode permission check refused
+  `scripts/remote.sh start` twice and the LaunchAgent install once; the tunnel start went through only after the owner
+  explicitly told the agent to do it itself. Never work around a refusal (no other way of starting cloudflared); ask
+  the owner, who can also run the command in a terminal. After a reboot the tunnel is down until someone runs
+  `scripts/remote.sh start` (or the LaunchAgents are installed).
 
 ## Handoff checklist after every change
 

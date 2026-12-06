@@ -8,7 +8,7 @@ where no free, permitted data source exists, the app says so instead of showing 
 Formerly "Aqua Scout" and, for a day, "Hitvane" (renamed 2026-12-06; code names such as the `scout` package and
 the `aquascout` database are unchanged, see [Docs/AGENTS.md](Docs/AGENTS.md#name)).
 
-- Web app: <http://127.0.0.1:8710> on the Mac; from anywhere: <https://hitseer-ai.web.app> once the tunnel runs
+- Web app: <http://127.0.0.1:8710> on the Mac; from anywhere: <https://hitseer-ai.web.app> (live while the Mac is on and the tunnel runs)
   ([remote access](Docs/REMOTE_ACCESS.md))
 - REST API: <http://127.0.0.1:8710/api/docs>
 - MCP server for Claude Code and other agents: `python -m scout mcp` (29 read-only tools)

@@ -9,7 +9,7 @@ every feature's status is in [FEATURE_PARITY.md](FEATURE_PARITY.md).
 | --- | --- |
 | Web app | <http://127.0.0.1:8710>, user `admin`, password in `data/admin-password.txt` (change it in Settings) |
 | Processes | worker (29 jobs) and server running in the background (nohup); LaunchAgents written, not installed yet (owner step) |
-| Remote access | launcher live at <https://hitseer-ai.web.app> (Firebase Spark, no billing); says "Not set up yet" until the owner runs `scripts/remote.sh start` on the Mac (agents are refused by Claude Code's permission check) |
+| Remote access | LIVE: <https://hitseer-ai.web.app> forwards to the Cloudflare quick tunnel (started 2026-12-06 01:26 CET, nohup, not yet a LaunchAgent); Firebase Spark, no billing |
 | Tests | 144 offline passed, 5 live passed; all 31 page views load in Chrome with no console or API errors |
 | Repo | github.com/moaazafzal/hitseer-ai (private) |
 
@@ -33,6 +33,11 @@ every feature's status is in [FEATURE_PARITY.md](FEATURE_PARITY.md).
 
 ### 2026-12-06
 
+- **Remote access live.** Owner: "do it by yourself so it should work on hitseer-ai.web.app". With that explicit
+  instruction `scripts/remote.sh start` ran (the two earlier tries were refused by Claude Code's permission check),
+  started the tunnel and published its address. Checked in headless Chrome: launcher forwards a deep link with its
+  path, sign-in works through the tunnel (Secure + HttpOnly cookie), Overview loads; curl: HSTS, launcher-only CORS,
+  API docs 404, API 401 without a session.
 - Owner: launcher shows "Not set up yet", "please fix this". Cause: no tunnel runs, so no address was ever
   published. The agent tried `scripts/remote.sh start` again and Claude Code's auto-mode permission check refused it
   a second time (opening the Mac to the internet must come from the owner); no workaround. Made it one command for
@@ -115,10 +120,9 @@ every feature's status is in [FEATURE_PARITY.md](FEATURE_PARITY.md).
 
 ## Open
 
-1. Owner: start remote access with one command in a terminal on the Mac
-   (`cd ~/Desktop/Aqua/aqua-scout && scripts/remote.sh start`), check <https://hitseer-ai.web.app> from a phone,
-   change the admin password before sharing the link ([REMOTE_ACCESS.md](REMOTE_ACCESS.md)). Then
-   `scripts/install-launchd.sh install` (worker, server and tunnel start at login and restart on crash).
+1. Owner: change the admin password before sharing <https://hitseer-ai.web.app> and give each person an account
+   ([REMOTE_ACCESS.md](REMOTE_ACCESS.md)); keep the Mac awake. Then `scripts/install-launchd.sh install` (worker,
+   server and tunnel start at login and restart on crash); until then run `scripts/remote.sh start` after a restart.
 2. Owner: free tokens for Meta Ad Library, εxodus, Steam (see README).
 3. Review Movers / Opportunities once 7-14 days of history exist (Movers already works on hours of history).
 4. Test data left in the live database from API checks: list "Test watch" with Royal Match iOS, alert rule "Watch

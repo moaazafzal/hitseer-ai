@@ -34,7 +34,7 @@ https://hitseer-ai.web.app.
 | X-Ray on a real build | Rumble Heroes XAPK through the extractor | engine, Unity 2021.3, IL2CPP, SDKs, keys parsed |
 | AI Playground and Idea Lab | live headless Claude Code with the MCP tools | answers grounded in the database; ideas stored |
 | Worker | all 28 jobs scheduled; 25 ran on day one (2 wait for tokens or their time); `xray_auto` ran at 22:03 and produced 10 reports | ok / skipped with reason |
-| Firebase launcher | `scripts/remote.sh page`, then curl + headless Chrome on https://hitseer-ai.web.app and a deep link | 200, title "HitSeer AI", no-cache, nosniff, DENY, noindex; "Not set up yet" without a tunnel; no page errors |
+| Firebase launcher | `scripts/remote.sh page`, then curl + headless Chrome on https://hitseer-ai.web.app and a deep link | 200, title "HitSeer AI", no-cache, nosniff, DENY, noindex; "Not set up yet" without a tunnel; no page errors. With the tunnel (2026-12-06, headless Chrome + curl): deep link forwarded with its path, sign-in through the tunnel, `Secure` + `HttpOnly` cookie, Overview with data, HSTS, CORS only for the launcher origin, API docs 404, API 401 without a session |
 | Live collection | 14.4K iOS, 250+ Android, 160 Steam games, 9K studios, 918 chart captures, 12.4K reviews in the first hours | see PROGRESS.md |
 
 ## Not covered yet

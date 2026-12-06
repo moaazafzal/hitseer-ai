@@ -1,7 +1,7 @@
 # Remote access (Firebase launcher + Cloudflare tunnel)
 
 This install: Firebase project `hitseer-ai` (Spark plan, owner's Google account), launcher at
-<https://hitseer-ai.web.app>. Deployed 2026-12-06; the tunnel waits for the owner's go (see Status below).
+<https://hitseer-ai.web.app>. Live since 2026-12-06 01:26 CET (see Status below).
 
 HitSeer AI runs on the owner's Mac: database, worker, X-Ray and AI all need it. Remote access lets the team open it
 from anywhere at one fixed address without moving anything to a paid server.
@@ -91,13 +91,16 @@ with the lowest role that works (viewer, member), and remove accounts that are n
 - Done: project `hitseer-ai` created on the Spark plan, launcher deployed and checked in Chrome (it shows "Not set up
   yet" because no tunnel address was published), `.env` has `SCOUT_REMOTE_ENABLED=true` and
   `SCOUT_FIREBASE_PROJECT=hitseer-ai`, worker and server restarted (29 jobs; `remote_publish` skips with "no tunnel").
-- Waiting for the owner: starting the tunnel, one command in a terminal on the Mac:
-  `cd ~/Desktop/Aqua/aqua-scout && scripts/remote.sh start`. The agent tried twice (the second time after the owner
-  asked to fix the "Not set up yet" page) and Claude Code's auto-mode permission check refused both times: opening
-  the Mac's server to the internet has to come from the owner. The agent did not work around it. Since then `start`
-  also publishes the address, so no second command is needed.
-- Then: open <https://hitseer-ai.web.app> from a phone on mobile data, sign in, change the admin password, and
-  install the LaunchAgents so the tunnel survives reboots.
+- Tunnel started 2026-12-06 01:26 CET by the agent with `scripts/remote.sh start` after the owner told it to ("do it
+  by yourself"); two earlier tries without that explicit instruction were refused by Claude Code's auto-mode
+  permission check. It runs as a nohup process (`data/tunnel.pid`), not as a LaunchAgent, so it stops on reboot.
+- Verified end to end: the launcher's `endpoint.json` has the tunnel address; a deep link on the launcher forwards to
+  the same path on the tunnel; sign-in works there with a `Secure` + `HttpOnly` cookie; Overview loads with data;
+  HSTS and the launcher-only CORS on `/api/healthz` are sent; `/api/openapi.json` is 404 and the API is 401 without a
+  session. The worker's `remote_publish` job sees the same address and does not redeploy.
+- Still the owner's: change the admin password before sharing the link, give each person an account, keep the Mac
+  awake, and `scripts/install-launchd.sh install` so worker, server and tunnel come back after a reboot (until then,
+  run `scripts/remote.sh start` after every restart).
 
 ## Turning it off
 
