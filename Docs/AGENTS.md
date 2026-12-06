@@ -39,6 +39,22 @@ MCP server key the AI features use (`scout`, tools `mcp__scout__*`; register it 
 workspace `~/Library/Application Support/AquaScout/`, local folder `~/Desktop/Aqua/aqua-scout`. The LaunchAgent
 labels are `com.hitseer.worker` / `com.hitseer.server` / `com.hitseer.tunnel`; the Firebase project is `hitseer-ai`.
 
+### Icon
+
+An eye that sees hits coming: four rising chart bars as eyelashes, a spark as pupil; navy, blue and amber. Picked on
+2026-12-06 from ChatGPT concept sheets and redrawn as exact geometry in `scripts/make_icons.py`, which writes every
+file in `web/public/` except `site.webmanifest`. To change the icon or the share picture, change the script and run
+it (needs Chrome, and a Mac for the font Avenir Next); do not edit the files by hand.
+
+| File | Used for |
+| --- | --- |
+| `favicon.svg`, `favicon.ico` | Browser tab; `favicon.svg` also in the sidebar and the phone header |
+| `icon.svg` | Sign-in page, and the master for any other use from about 40 px up |
+| `apple-touch-icon.png`, `icon-192.png`, `icon-512.png`, `icon-maskable-512.png` | Home screen on iPhone and Android, installed app (`site.webmanifest`) |
+| `og.png` (2400 x 1260) | Link previews (`og:image` in `web/index.html`) and the top of the README |
+
+The share picture's game symbols come from `web/art/pictograms.png` (a ChatGPT sheet of 24 generic symbols).
+
 ## Ground rules (do not break these)
 
 1. **No fabricated data.** Never show or store invented downloads, revenue, ranks, publisher links or ads. Apple
@@ -57,7 +73,7 @@ labels are `com.hitseer.worker` / `com.hitseer.server` / `com.hitseer.tunnel`; t
    or list the account's private repositories): add or update a secret there in the same session as anywhere else.
 5. **X-Ray / Game DNA output is internal.** Extracted code, configs and assets are for analysis only; never ship or
    redistribute them. AI ideas must be original games, never recreations of an existing game.
-6. **€0.** No paid API, hosting or inference. AI runs through the local `claude` CLI with API-key variables stripped
+6. **€0.** No paid API, hosting or inference, and no GitHub Copilot (paid; owner's decision 2026-12-06). AI runs through the local `claude` CLI with API-key variables stripped
    from its environment, so it can never bill an API account.
 
 ## Code map
@@ -84,8 +100,9 @@ labels are `com.hitseer.worker` / `com.hitseer.server` / `com.hitseer.tunnel`; t
 | `deploy/cloud/` | Online version: `db.sh` (restore / save / seed / fetch the encrypted dump in the release `db`, key `SCOUT_DB_KEY`), `firebase.json` (SPA rewrite, headers); the workflow builds `site/` here |
 | `.github/workflows/cloud.yml` | The hourly cloud run: Postgres in Docker, restore, `cloud-run`, save, `build:static`, `export-static`, Firebase deploy, keep-alive commit after 45 quiet days |
 | `web/src/` | React 19 + Vite + Tailwind 4 + ECharts 6. `main.tsx` routes (pages lazy-loaded), `components/ui.tsx` shared UI, `components/Chart.tsx`, `components/Video.tsx` (preview player, hls.js on demand), `pages/*`. `static.ts`: the API answered in the browser from the exported JSON in static builds (`npm run build:static`, flag `STATIC` in `brand.ts`) |
+| `web/public/`, `web/art/` | Icons, app manifest and share picture, copied to the site's root by both builds; the symbol sheet they are drawn from ([Icon](#icon)) |
 | `tests/` | pytest suite (offline + `live` marker), fixtures |
-| `scripts/` | `install-launchd.sh` (worker, server, tunnel), `remote.sh` (Cloudflare quick tunnel), `screenshots.py` (Playwright page check of the full app), `online_check.py` (every page of the online version at 320, 390 and 1280 px) |
+| `scripts/` | `install-launchd.sh` (worker, server, tunnel), `remote.sh` (Cloudflare quick tunnel), `screenshots.py` (Playwright page check of the full app), `online_check.py` (every page of the online version at 320, 390 and 1280 px, and its icon files), `make_icons.py` (draws the icon files and the share picture) |
 
 ## Run, test, verify
 

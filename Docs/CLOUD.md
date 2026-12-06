@@ -212,7 +212,7 @@ deploys the old tunnel launcher to the same Firebase project, over the website.
 | `scout/jobs.py` | `set_deadline`, `_out_of_time`, `_rotating`, `rotation_cycle` (deadlines, cursors and cycles used by the jobs) |
 | `scout/static_export.py` | `python -m scout export-static <dir>`: the JSON files below |
 | `web/src/static.ts` | The API in the browser for static builds (`vite build --mode static`, flag `STATIC` in `brand.ts`) |
-| `scripts/online_check.py` | Every page at 320, 390 and 1280 px in headless Chrome, against a built site and an export or against the live site: no script errors, error boxes, spinners or page wider than the screen |
+| `scripts/online_check.py` | Every page at 320, 390 and 1280 px in headless Chrome, plus the icons, app manifest and share picture, against a built site and an export or against the live site: no script errors, error boxes, spinners or page wider than the screen |
 
 ### Data files
 

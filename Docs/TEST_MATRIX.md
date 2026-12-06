@@ -1,15 +1,15 @@
 # Test matrix
 
 ```bash
-.venv/bin/python -m pytest              # offline suite (167 tests); drops + recreates aquascout_test
+.venv/bin/python -m pytest              # offline suite (170 tests); drops + recreates aquascout_test
 .venv/bin/python -m pytest -m live      # 5 live checks against the real stores
 .venv/bin/python scripts/screenshots.py OUT [--dark] [--pages /a,/b]   # UI check in Chrome via Playwright
 .venv/bin/python scripts/online_check.py web/dist-static DATA [SHOTS]  # online version, every page at 320 / 390 / 1280 px
 .venv/bin/python scripts/online_check.py https://hitseer-ai.web.app      # the same against the live site
 ```
 
-Last run 2026-12-06 (hourly runs): **167 passed** offline; online version: all 37 pages fine at 320, 390 and 1280 px, no page wider than the
-screen (`scripts/online_check.py`, built site and live site). Before that (after open access): 150 passed offline, **5 passed** live (2026-12-05), all 31
+Last run 2026-12-06 (new icon): **170 passed** offline; online version: all 37 pages fine at 320, 390 and 1280 px, no page wider than the
+screen, every icon file there (`scripts/online_check.py`, built site and live site). Before that (after open access): 150 passed offline, **5 passed** live (2026-12-05), all 31
 page views (every route plus Upcoming, Movers 6 h, an X-Ray report, an idea, Compare) load without page errors,
 console errors or failed API calls; the new name shows in the UI and the API title; the Firebase launcher answers at
 https://hitseer-ai.web.app.
@@ -27,6 +27,7 @@ https://hitseer-ai.web.app.
 | `test_remote.py` | 12 | Remote access: security headers on every response (also errors), Secure cookie + HSTS only over https through the tunnel, API docs 404 for remote visitors, sign-in limits per visitor and for all remote visitors together (the Mac itself never blocked), X-Ray of Mac paths / adb refused remotely and still checked normally on the Mac, `/api/healthz` CORS for the launcher origin only; `remote_publish` off by default, deploys only when the tunnel address changes (force redeploys), waits for a working tunnel, keeps the last good address when a deploy fails, accepts only plain hostnames from cloudflared; `deploy_page` keeps the last published address (none on first setup); `publish_now` (used by `remote.sh start`) retries only while a new tunnel does not answer yet, up to its deadline |
 | `test_cloud.py` | 13 | Cloud runs: every job is in exactly one lane, `ANALYZE` or `SKIP`; periods from interval and cron schedules (also every real job); due rules (queue jobs every run; hourly runs: daily from 23.5 h, weekly from 167.5 h, the hourly chart not within 45 min; six-hourly runs: daily from 21 h, weekly from 165 h; skipped jobs never); rotating jobs run while their cycle is open, then wait for their period from the cycle's start (daily, twice daily, no cycle yet, bad timestamp); the plan per lane; `run` gives every job a deadline, defers a lane with under 10 s left and still analyses; `_out_of_time`; rotating cursors resume at the first unprocessed item, an open cycle ends without repeating an item, the next cycle is one full pass, a shrunk list never yields more than it holds; a job past its deadline makes no request; jobs left `running` by a cut-off run or a stopped worker are marked failed at the next run; the database is created over the connection in the URL (TCP in the cloud), not the local socket; queue jobs run again while their lane has time (at most once a minute; chart jobs and failed jobs do not) |
 | `test_static_export.py` | 4 | Online version data: every file the web app reads exists with the right shape (index fields, game bundles with detail / timeline / daily ranks, chart runs, events, studio bundles); nothing private reaches the files (password hash, admin password, lists, saved searches, AI prompts, API keys, phone numbers, who linked a publisher, local paths, X-Ray folders and logs, disk details); local paths replaced but URLs kept; the export replaces only a folder it made itself |
+| `test_web_icons.py` | 3 | The page head and the app manifest name only icon files that exist, in the sizes they state; the share picture has an absolute address, the stated size and stays under 300 kB; both SVGs parse; `favicon.ico` holds 16, 32 and 48 px |
 | `test_live.py` (`-m live`) | 5 | iTunes Lookup and RSS, Google Play details (installs over 1M for a known game), Play robots.txt still allows details and disallows search, Steam appdetails |
 
 ## Checked by hand or end to end (not in pytest)

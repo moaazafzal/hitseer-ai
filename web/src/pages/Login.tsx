@@ -18,8 +18,8 @@ export function Login({ onLogin }: { onLogin: (u: any) => void }) {
   return (
     <div className="min-h-full grid place-items-center p-6">
       <form onSubmit={submit} className="w-full max-w-sm bg-surface border border-line rounded-2xl p-6 space-y-4">
-        <div className="flex items-center gap-2 font-semibold text-[18px]">
-          <span className="h-7 w-7 rounded-full bg-accent grid place-items-center"><span className="h-3 w-3 rounded-full bg-white" /></span>
+        <div className="flex items-center gap-3 font-semibold text-[18px]">
+          <img src="/icon.svg" alt="" className="h-10 w-10" />
           {BRAND}
         </div>
         <p className="text-ink-2 text-[13px]">Private game-market intelligence.{IS_LOCAL && <> The first admin password is in <code>data/admin-password.txt</code>.</>}</p>

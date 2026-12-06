@@ -6,13 +6,15 @@
     .venv/bin/python scripts/online_check.py https://hitseer-ai.web.app [/tmp/shots]      # the live site
 
 Every page at 320, 390 and 1280 px: no script errors, no error boxes, no spinner left, nothing wider than the
-screen (wide tables scroll inside their card). Exit code 1 on problems.
+screen (wide tables scroll inside their card). Also the icons, the app manifest and the share picture. Exit code 1 on
+problems.
 """
 from __future__ import annotations
 
 import http.server
 import json
 import os
+import re
 import socket
 import sys
 import threading
@@ -71,6 +73,21 @@ def pages(load: Callable[[str], Any]) -> list[str]:
     return out
 
 
+def head_files(base: str) -> list[str]:
+    """Icons, manifest and share picture: a missing file is answered with index.html and status 200 (the SPA rewrite)."""
+    def get(path: str) -> bytes:
+        with urllib.request.urlopen(base + path, timeout=60) as r:
+            return r.read()
+
+    html = get("/").decode()
+    paths = re.findall(r'<link rel="(?:icon|apple-touch-icon|manifest)" href="(/[^"]+)"', html)
+    paths += re.findall(r'<meta property="og:image" content="https://[^/"]+(/[^"]+)"', html)
+    if "/site.webmanifest" in paths and not get("/site.webmanifest").startswith(b"<"):
+        paths += [i["src"] for i in json.loads(get("/site.webmanifest"))["icons"]]
+    bad = [p for p in paths if get(p)[:9].lower() == b"<!doctype"]
+    return [f"missing: {p}" for p in bad] if len(paths) >= 8 else [f"only {len(paths)} icon files named in the page head"]
+
+
 def main() -> int:
     if sys.argv[1].startswith("http"):  # a deployed site: read its data over HTTP
         base, rest = sys.argv[1].rstrip("/"), sys.argv[2:]
@@ -88,7 +105,7 @@ def main() -> int:
     if shots:
         shots.mkdir(parents=True, exist_ok=True)
     paths = pages(load)
-    problems = []
+    problems: list[Any] = head_files(base)
     with sync_playwright() as p:
         browser = p.chromium.launch(channel="chrome", headless=True)
         for width in WIDTHS:

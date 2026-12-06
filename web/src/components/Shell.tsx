@@ -78,7 +78,12 @@ export function Shell({ user, children }: { user: any; children: ReactNode }) {
   const loc = useLocation();
   const qc = useQueryClient();
   const unread = useApi<any>(STATIC ? null : "/api/alerts/events?unread=true&limit=1", { refetch: 60000 });
-  useEffect(() => { document.documentElement.dataset.theme = theme; localStorage.setItem("scout-theme", theme); }, [theme]);
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme;
+    localStorage.setItem("scout-theme", theme);
+    // Phones colour their own bar with this; it follows the page background.
+    document.querySelector('meta[name="theme-color"]')?.setAttribute("content", getComputedStyle(document.body).backgroundColor);
+  }, [theme]);
   useEffect(() => { setMenu(false); window.scrollTo(0, 0); }, [loc.pathname]);
   const logout = async () => { await api("/api/auth/logout", { method: "POST" }); qc.clear(); window.dispatchEvent(new Event("scout:logout")); };
   return (
@@ -86,7 +91,7 @@ export function Shell({ user, children }: { user: any; children: ReactNode }) {
       <aside className={`${menu ? "fixed inset-0 z-50 block" : "hidden"} lg:block lg:static w-56 shrink-0 bg-surface border-r border-line`}>
         <div className="sticky top-0 h-screen overflow-y-auto scrollbar-thin py-3">
           <Link to="/" className="flex items-center gap-2 px-4 pb-3 font-semibold text-[15px]">
-            <span className="h-6 w-6 rounded-full bg-accent grid place-items-center"><span className="h-2.5 w-2.5 rounded-full bg-white" /></span>
+            <img src="/favicon.svg" alt="" className="h-6 w-6" />
             {BRAND}
           </Link>
           {MENU.map(([group, items]) => (
@@ -106,6 +111,7 @@ export function Shell({ user, children }: { user: any; children: ReactNode }) {
         <header className="sticky top-0 z-30 bg-page/90 backdrop-blur border-b border-line">
           <div className="flex items-center gap-3 px-5 py-2.5">
             <button className="lg:hidden px-2 py-1 rounded-md border border-line" onClick={() => setMenu(!menu)} aria-label="Menu">☰</button>
+            <Link to="/" className="lg:hidden shrink-0" aria-label={`${BRAND} overview`}><img src="/favicon.svg" alt="" className="h-7 w-7" /></Link>
             <GlobalSearch />
             <div className="ml-auto flex items-center gap-2 text-[13px]">
               {!STATIC && <Link to="/alerts" className="px-2 py-1 rounded-md hover:bg-surface-2 whitespace-nowrap" title="Alerts">🔔{unread.data?.unread ? <span className="ml-1 text-accent font-semibold">{unread.data.unread}</span> : null}</Link>}

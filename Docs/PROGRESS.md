@@ -9,7 +9,7 @@ every feature's status is in [FEATURE_PARITY.md](FEATURE_PARITY.md).
 | --- | --- |
 | Online | LIVE since 2026-12-06 10:30 CET: <https://hitseer-ai.web.app>, read-only build published by the GitHub Actions workflow `cloud` every hour at :17 UTC (since 2026-12-06 evening; four times a day before); database as an encrypted dump in the release `db` (key: secret `DB_KEY`, copies in `data/cloud-db-key.txt` and the owner's private companion repository); Firebase Spark, no billing. Nothing runs on the Mac |
 | Full app | <http://127.0.0.1:8710> only when started on a Mac (pause the workflow first, CLOUD.md). The Mac's worker, server and tunnel were stopped on 2026-12-06; its database is an older copy |
-| Tests | 167 offline passed (2026-12-06), 5 live passed (2026-12-05); online version: all 37 pages fine at 320, 390 and 1280 px, live site included |
+| Tests | 170 offline passed (2026-12-06), 5 live passed (2026-12-05); online version: all 37 pages fine at 320, 390 and 1280 px, live site included |
 | Repo | github.com/moaazafzal/hitseer-ai, public since 2026-12-06 (free Actions minutes; no licence, all rights reserved) |
 
 ## Data after the first collection day (22:30)
@@ -32,6 +32,15 @@ every feature's status is in [FEATURE_PARITY.md](FEATURE_PARITY.md).
 
 ### 2026-12-06
 
+- **Icon and share picture** (owner: "make a really great icon or images if needed from chat gpt"). Twelve ChatGPT
+  concepts in two rounds; chosen: an eye with four rising chart bars as lashes and a spark as pupil, because it says
+  "seer" and "charts" at once and still reads at 16 px (runner-up: a crystal ball). Redrawn as vector geometry in
+  `scripts/make_icons.py` (ChatGPT's picture is a bitmap with slightly uneven bars; the flatter bar tops are ours, round
+  ones looked like fingers), with a bolder flat drawing for small sizes. The share picture is a bar chart of game
+  tiles with one amber hit on top. Now in the browser tab, the sidebar, the phone header (new, links to Overview), the
+  sign-in page, phone home screens (`site.webmanifest`, can be installed as an app), link previews and the README;
+  `theme-color` follows light and dark mode. Firebase answers a missing file with `index.html` and status 200, so
+  `scripts/online_check.py` now also checks every icon file.
 - **Private companion repository for secrets** (owner: "make a new repo and make it private and you can save there the
   keys or other things which is secret"). It holds the database key, the admin password and session key of the full
   app and the Mac's `.env`, with restore and replacement steps. Created empty and confirmed private before the first
