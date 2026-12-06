@@ -125,10 +125,11 @@ def migrate() -> list[str]:
 
 
 def ensure_database(target_url: str) -> None:
-    """Create the database named in target_url if it is missing (local socket, current user)."""
+    """Create the database named in target_url if it is missing. Connects to the `postgres` database of the same
+    server (host, port, user, password from target_url: the cloud runs reach Postgres over TCP, not the socket)."""
     name = psycopg.conninfo.conninfo_to_dict(target_url).get("dbname")
     if not name:
         return
-    with psycopg.connect("dbname=postgres", autocommit=True) as c:
+    with psycopg.connect(psycopg.conninfo.make_conninfo(target_url, dbname="postgres"), autocommit=True) as c:
         if not c.execute("SELECT 1 FROM pg_database WHERE datname=%s", (name,)).fetchone():
             c.execute(f'CREATE DATABASE "{name}"')

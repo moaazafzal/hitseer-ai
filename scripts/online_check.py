@@ -3,6 +3,7 @@
     (cd web && npm run build:static)
     .venv/bin/python -m scout export-static /tmp/site-data
     .venv/bin/python scripts/online_check.py web/dist-static /tmp/site-data [/tmp/shots]
+    .venv/bin/python scripts/online_check.py https://hitseer-ai.web.app [/tmp/shots]      # the live site
 
 Every page at phone and desktop width: no script errors, no error boxes, no spinner left. Exit code 1 on problems.
 """
@@ -14,7 +15,9 @@ import os
 import socket
 import sys
 import threading
+import urllib.request
 from pathlib import Path
+from typing import Any, Callable
 
 from playwright.sync_api import sync_playwright
 
@@ -45,14 +48,14 @@ def serve(site: Path, data: Path) -> str:
     return f"http://127.0.0.1:{port}"
 
 
-def pages(data: Path) -> list[str]:
-    apps = json.loads((data / "apps.json").read_text())
+def pages(load: Callable[[str], Any]) -> list[str]:
+    apps = load("apps.json")
     rows = [dict(zip(apps["fields"], r)) for r in apps["rows"]]
     ios = next((r for r in rows if r["platform"] == "ios" and r["best_rank"]), rows[0])
     android = next((r for r in rows if r["platform"] == "android"), rows[0])
-    pubs = json.loads((data / "publishers.json").read_text())
-    xray = json.loads((data / "xray.json").read_text())["items"]
-    ideas = json.loads((data / "ideas.json").read_text())
+    pubs = load("publishers.json")
+    xray = load("xray.json")["items"]
+    ideas = load("ideas.json")
     out = ["/", "/radar", "/new", "/new?days=upcoming", "/updates", "/charts", "/charts?platform=steam", "/movers",
            "/movers?days=6h", "/movers?tab=installs", "/showcase", "/search", "/search?q=puzzle", f"/apps/{ios['id']}",
            f"/apps/{android['id']}", f"/apps/{ios['platform']}/{ios['store_id']}", f"/compare?ids={ios['id']},{android['id']}",
@@ -65,11 +68,22 @@ def pages(data: Path) -> list[str]:
 
 
 def main() -> int:
-    site, data = Path(sys.argv[1]), Path(sys.argv[2])
-    shots = Path(sys.argv[3]) if len(sys.argv) > 3 else None
+    if sys.argv[1].startswith("http"):  # a deployed site: read its data over HTTP
+        base, rest = sys.argv[1].rstrip("/"), sys.argv[2:]
+
+        def load(rel: str) -> Any:
+            with urllib.request.urlopen(f"{base}/data/{rel}", timeout=60) as r:
+                return json.loads(r.read())
+    else:
+        site, data, rest = Path(sys.argv[1]), Path(sys.argv[2]), sys.argv[3:]
+        base = serve(site, data)
+
+        def load(rel: str) -> Any:
+            return json.loads((data / rel).read_text())
+    shots = Path(rest[0]) if rest else None
     if shots:
         shots.mkdir(parents=True, exist_ok=True)
-    base = serve(site, data)
+    paths = pages(load)
     problems = []
     with sync_playwright() as p:
         browser = p.chromium.launch(channel="chrome", headless=True)
@@ -79,7 +93,7 @@ def main() -> int:
             page.on("pageerror", lambda e: errs.append(f"page error: {e}"))
             page.on("console", lambda m: errs.append(f"console: {m.text}")
                     if m.type == "error" and "Failed to load resource" not in m.text else None)
-            for path in pages(data):
+            for path in paths:
                 errs.clear()
                 page.goto(base + path, wait_until="networkidle")
                 page.wait_for_timeout(300)
@@ -92,7 +106,7 @@ def main() -> int:
                     page.screenshot(path=str(shots / f"{width}-{name}.png"))
             page.context.close()
         browser.close()
-    print(json.dumps(problems, indent=1) if problems else f"all pages fine at 390 and 1280 px ({len(pages(data))} pages)")
+    print(json.dumps(problems, indent=1) if problems else f"all pages fine at 390 and 1280 px ({len(paths)} pages)")
     return 1 if problems else 0
 
 

@@ -75,6 +75,7 @@ jobs:
           cache-dependency-path: web/package-lock.json
 
       - name: Build the website
+        id: build
         if: ${{ !cancelled() && steps.restore.outcome == 'success' }}
         run: |
           (cd web && npm ci --no-audit --no-fund && npm run build:static)
@@ -83,7 +84,8 @@ jobs:
           python -m scout export-static deploy/cloud/site/data
 
       - name: Publish
-        if: ${{ !cancelled() && steps.restore.outcome == 'success' }}
+        # Only a complete build: a site without its data files would replace the working one.
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         uses: FirebaseExtended/action-hosting-deploy@v0
         with:
           firebaseServiceAccount: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}

@@ -118,3 +118,31 @@ def test_jobs_cut_off_by_the_last_run_are_marked_failed(clean):
     row = db.q1("SELECT status, finished_at, error FROM job_runs WHERE id=%s", (rid,))
     assert row["status"] == "failed" and row["finished_at"] and "stopped while running" in row["error"]
     assert db.val("SELECT status FROM job_runs WHERE id=%s", (done,)) == "ok"
+
+
+def test_the_database_is_created_on_the_server_named_in_the_url(monkeypatch):
+    """Cloud runs reach Postgres over TCP (localhost:5432); there is no local socket to fall back to."""
+    import psycopg
+    from scout import db
+    seen = []
+
+    class Conn:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+        def execute(self, sql, params=None):
+            seen.append(sql)
+            return type("R", (), {"fetchone": lambda self: (1,)})()
+
+    def fake_connect(conninfo, **kw):
+        seen.append(psycopg.conninfo.conninfo_to_dict(conninfo))
+        return Conn()
+
+    monkeypatch.setattr(psycopg, "connect", fake_connect)
+    db.ensure_database("postgresql://postgres:secret@localhost:5432/aquascout")
+    target = seen[0]
+    assert target["dbname"] == "postgres" and target["host"] == "localhost" and target["port"] == "5432"
+    assert target["user"] == "postgres" and target["password"] == "secret"

@@ -210,6 +210,12 @@ point `SCOUT_DATA_DIR` at a temporary folder so they never touch `data/admin-pas
   (`vite build --mode static`, output `web/dist-static`); `web/src/vite-env.d.ts` provides the types.
 - Online version: never run a worker with `SCOUT_REMOTE_ENABLED=true` while it is live; `remote_publish` would deploy
   the old launcher over the website (same Firebase project `hitseer-ai`).
+- Cloud runs reach Postgres over TCP (`localhost:5432` in the workflow): anything that opens its own connection
+  must build it from `db.url()` (`psycopg.conninfo.make_conninfo(db.url(), ...)`), never from a bare
+  `dbname=...` string, which means the local socket. The first cloud run failed on exactly that in
+  `db.ensure_database`.
+- The workflow's Publish step runs only after a complete build (`steps.build.outcome`): a site without its data
+  files would replace the working one (it happened once on 2026-12-06, rolled back in the Firebase console).
 - Cloud runs: six lanes each hold a job-lock connection and a query connection, so the workflow sets
   `SCOUT_DB_POOL_MAX=30` (default 12). The runner's own `pg_dump` is older than Postgres 17, so `deploy/cloud/db.sh`
   runs `pg_dump` / `pg_restore` inside the `pg` container. `save` refuses a database with fewer than 1,000 apps.

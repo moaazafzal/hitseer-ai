@@ -9,7 +9,7 @@ every feature's status is in [FEATURE_PARITY.md](FEATURE_PARITY.md).
 | --- | --- |
 | Online | <https://hitseer-ai.web.app>: read-only build published by the GitHub Actions workflow `cloud` four times a day (00:17, 06:17, 12:17, 18:17 UTC); database in the private release `db`; Firebase Spark, no billing. Switch-over from the Mac in progress 2026-12-06 (see the log) |
 | Full app | <http://127.0.0.1:8710> when run on a Mac, user `admin`, password in `data/admin-password.txt`. The Mac's worker, server and tunnel are being stopped; remote access is replaced by the online version |
-| Tests | 164 offline passed, 5 live passed (2026-12-05); online version: all 37 pages fine at 390 and 1280 px |
+| Tests | 165 offline passed, 5 live passed (2026-12-05); online version: all 37 pages fine at 390 and 1280 px |
 | Repo | github.com/moaazafzal/hitseer-ai (private) |
 
 ## Data after the first collection day (22:30)
@@ -49,7 +49,7 @@ every feature's status is in [FEATURE_PARITY.md](FEATURE_PARITY.md).
   - `web/src/static.ts`: the API answered in the browser (filters, sorts, movers, compare, similar games ported from
     `queries.py`); a static build (`npm run build:static`) hides AI, X-Ray scans, workspace, edits, exports and the
     date picker, and its header says "read-only · updated … ago".
-  - Checks: 14 new tests (164). 38 API answers compared with the static layer: 25 identical, the others differ in tie
+  - Checks: 15 new tests (165). 38 API answers compared with the static layer: 25 identical, the others differ in tie
     order (equal ranks, ratings, titles) or because online search does not read descriptions ("royal" 122 vs 218),
     and the events count (the API also counts store-reported updates older than 30 days). `scripts/online_check.py`
     (new): every page at 390 and 1280 px, no errors. Found and fixed on the way: Data health crashed in the static
