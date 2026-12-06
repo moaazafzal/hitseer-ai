@@ -1,0 +1,32 @@
+# The clock of the cloud version (Docs/CLOUD.md): at its end every update starts this workflow, which starts the next one.
+# GitHub's own schedule is too unreliable for that (see cloud.yml). The job waits in the environment "hourly", whose wait
+# timer is 50 minutes; a waiting job has no machine, so the hour costs nothing. A newer timer replaces an older one.
+name: next
+
+on: workflow_dispatch
+
+concurrency:
+  group: next
+  cancel-in-progress: true
+
+permissions:
+  actions: write # start a workflow
+
+jobs:
+  start:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment:
+      name: hourly
+      deployment: false # no entry in the repository's list of deployments; the wait timer still counts
+    steps:
+      - name: Start the next update
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          state=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/cloud.yml" --jq .state)
+          if [ "$state" = active ]; then
+            gh workflow run cloud.yml --repo "$GITHUB_REPOSITORY" -f timer=true
+          else
+            echo "::notice::The workflow cloud is paused ($state): no next update."
+          fi

@@ -77,10 +77,10 @@ The server mounts `web/dist/assets` at start, so restart it after the first `npm
 
 ## Online version (no Mac needed)
 
-<https://hitseer-ai.web.app> needs nothing on the Mac. A GitHub Actions workflow (`.github/workflows/cloud.yml`)
-runs about once an hour (three start times, because GitHub drops some): it restores the database from the release `db` (an encrypted dump), collects for 7
-minutes, analyses, saves the database encrypted and publishes the web app with the data as static files to Firebase
-Hosting (free Spark plan). Daily charts, new-app feeds and reviews still run once (or twice) a day: their cycle
+<https://hitseer-ai.web.app> needs nothing on the Mac. A GitHub Actions workflow (`.github/workflows/cloud.yml`) runs
+once an hour (each update starts a timer for the next one, `next.yml`): it restores the database from the release `db`
+(an encrypted dump), collects for 7 minutes, analyses, saves the database encrypted and publishes the web app with the
+data as static files to Firebase Hosting (free Spark plan). Daily charts, new-app feeds and reviews still run once (or twice) a day: their cycle
 spans as many hourly runs as it needs. Everything to read works online: dashboards, feeds, charts, movers, search
 with all filters, game, studio and publisher pages, pulse, opportunities, ads, X-Ray reports. AI, new X-Ray scans,
 watchlists, alerts, edits, exports, the REST API and MCP need the full app on a Mac. Anyone with the link can read
@@ -153,7 +153,7 @@ Add them to `.env`, then restart the worker and the server.
 ## Tests
 
 ```bash
-.venv/bin/python -m pytest                 # 214 offline tests; uses the aquascout_test database (dropped + recreated)
+.venv/bin/python -m pytest                 # 217 offline tests; uses the aquascout_test database (dropped + recreated)
 .venv/bin/python -m pytest -m live         # 5 live checks: one polite request per store
 .venv/bin/python scripts/screenshots.py OUT_DIR [--dark] [--pages /,/radar]   # every page, console + API errors
 .venv/bin/python scripts/online_check.py web/dist-static DATA_DIR             # every page of the online version
@@ -182,7 +182,7 @@ tests/              pytest suite and fixtures
 scripts/            launchd installer, remote access (tunnel), screenshot and online-version checkers
 deploy/cloud/       online version: database dump script, Firebase Hosting config (site built by the workflow)
 deploy/firebase/    old launcher page for remote access (Firebase Hosting)
-.github/workflows/  cloud.yml: the hourly cloud run
+.github/workflows/  cloud.yml: the hourly cloud run; next.yml: the timer that starts it
 Docs/               design, data sources, parity, limitations, progress
 data/               local only, never committed: backups, logs, X-Ray output, secret key, admin password
 ```

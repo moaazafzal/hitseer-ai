@@ -100,7 +100,8 @@ The share picture's game symbols come from `web/art/pictograms.png` (a ChatGPT s
 | `scout/remote.py` | Remote access: tunnel address from cloudflared's metrics, launcher build + `firebase deploy` (job `remote_publish`) |
 | `deploy/firebase/` | Old launcher page for remote access (Firebase Hosting); built into `data/firebase/` at deploy. Not used while the online version is live |
 | `deploy/cloud/` | Online version: `db.sh` (restore / save / seed / fetch the encrypted dump in the release `db`, key `SCOUT_DB_KEY`), `firebase.json` (SPA rewrite, headers); the workflow builds `site/` here |
-| `.github/workflows/cloud.yml` | The hourly cloud run: job `due` (three start times an hour, one runs), Postgres in Docker, restore, `cloud-run`, save, `build:static`, `export-static`, Firebase deploy, keep-alive commit after 45 quiet days |
+| `.github/workflows/cloud.yml` | The hourly cloud run: job `due` (ends starts that come too early), Postgres in Docker, restore, `cloud-run`, save, `build:static`, `export-static`, Firebase deploy, keep-alive commit after 45 quiet days, job `next` (starts the timer) |
+| `.github/workflows/next.yml` | The timer between two cloud runs: waits 50 minutes in the environment `hourly`, then starts `cloud.yml` |
 | `web/src/` | React 19 + Vite + Tailwind 4 + ECharts 6. `main.tsx` routes (pages lazy-loaded), `components/ui.tsx` shared UI, `components/Chart.tsx`, `components/Video.tsx` (preview player, hls.js on demand), `components/Ads.tsx` (ad cards, detail window, search links to other ad libraries), `pages/*`. `static.ts`: the API answered in the browser from the exported JSON in static builds (`npm run build:static`, flag `STATIC` in `brand.ts`) |
 | `web/public/`, `web/art/` | Icons, app manifest and share picture, copied to the site's root by both builds; the symbol sheet they are drawn from ([Icon](#icon)) |
 | `tests/` | pytest suite (offline + `live` marker), fixtures |
@@ -262,10 +263,11 @@ point `SCOUT_DATA_DIR` at a temporary folder so they never touch `data/admin-pas
   step (logs are public).
   `static_export.py` reads market tables only and scrubs local paths (`LOCAL_PATH`); `tests/test_static_export.py`
   seeds private rows and fails if any reaches the export, so add new private data there.
-- Updates are hourly: three scheduled starts (cron `11,31,51 * * * *`), because GitHub drops some, and the job `due`
-  ends those that come within 45 minutes of the last update. `SCOUT_CLOUD_EVERY_H` in the workflow must be the hours
-  between updates, or daily jobs come due at the wrong run. GitHub pauses the schedule of a public repository after 60 days without activity: the
-  workflow's last step makes an empty commit after 45 quiet days.
+- Updates are hourly because each one starts a timer for the next (`next.yml`, environment `hourly` with a wait timer of
+  50 minutes). The scheduled starts (cron `11,31,51 * * * *`) are only the safety net: GitHub drops most of them. The job
+  `due` ends every start that comes within 45 minutes of the last update. `SCOUT_CLOUD_EVERY_H` in the workflow must be
+  the hours between updates, or daily jobs come due at the wrong run. GitHub pauses the schedule of a public repository
+  after 60 days without activity: a step of the workflow makes an empty commit after 45 quiet days.
 - `gh workflow disable cloud` once answered "Could not find any workflows named cloud": name the file
   (`gh workflow disable|enable|run cloud.yml`).
 

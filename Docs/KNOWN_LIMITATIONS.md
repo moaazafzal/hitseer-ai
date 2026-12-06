@@ -79,9 +79,9 @@ Details in [CLOUD.md](CLOUD.md).
 - **No sign-in.** Firebase Hosting serves static files, so anyone with the link can read the site (`noindex`, linked
   from nowhere). Only market data is exported; private tables never are.
 - **About one update an hour**, each a 7-minute collection window (about 2.8 hours of collection a day, less than
-  the Mac's worker ran); daily charts, new-app feeds and reviews spread their cycle over several runs. GitHub may
-  start scheduled runs late or drop them (on 2026-12-06 three never started and one came 3.5 hours late), so there are
-  three start times an hour and the first one that comes updates the site. An hour can still be missed.
+  the Mac's worker ran); daily charts, new-app feeds and reviews spread their cycle over several runs. Each update
+  starts a timer for the next one. If GitHub loses a timer, the next scheduled start gets the updates going again;
+  GitHub drops most of these, so a gap of a few hours is possible then.
 - **GitHub's rules for a public repository.** Actions minutes are free, but only for work on this project (build,
   test, publish), so the workflow must stay a short hourly run, never a nonstop service. GitHub pauses the schedule
   after 60 days without activity; the workflow commits an empty change after 45 quiet days. Everything in the

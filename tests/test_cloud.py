@@ -211,23 +211,42 @@ def test_queue_jobs_run_again_while_their_lane_has_time(monkeypatch):
     assert enrich["runs"] == calls.count("apple_enrich") and enrich["status"] == "ok" and "rows" not in enrich
 
 
-# ------------------------------------------------------------------------------------------ the workflow's start check
-@pytest.mark.parametrize("event, saved, failed, go", [
-    ("schedule", "75", "800", "true"),
-    ("schedule", "51", "", "true"),  # no run ever failed
-    ("schedule", "12", "800", "false"),  # the second or third start of the hour
-    ("schedule", "75", "20", "false"),  # a broken run is not repeated three times an hour
-    ("schedule", "", "", "true"),  # GitHub's API does not answer: better one update too many
-    ("workflow_dispatch", "1", "1", "true"),
-])
-def test_only_one_start_an_hour_updates(tmp_path, event, saved, failed, go):
+# ------------------------------------------------------------------------------------------ the workflows
+def workflow(name: str) -> dict:
     yaml = pytest.importorskip("yaml")
-    flow = yaml.safe_load((Path(__file__).parents[1] / ".github/workflows/cloud.yml").read_text())
+    return yaml.safe_load((Path(__file__).parents[1] / ".github/workflows" / name).read_text())
+
+
+@pytest.mark.parametrize("event, timer, saved, failed, go", [
+    ("schedule", "", "75", "800", "true"),
+    ("schedule", "", "51", "", "true"),  # no run ever failed
+    ("schedule", "", "12", "800", "false"),  # the timer was first, or another start of this hour
+    ("schedule", "", "75", "20", "false"),  # a broken run is not repeated three times an hour
+    ("schedule", "", "", "", "true"),  # GitHub's API does not answer: better one update too many
+    ("workflow_dispatch", "true", "51", "", "true"),  # the timer of the last update
+    ("workflow_dispatch", "true", "3", "", "false"),  # somebody started an update by hand meanwhile
+    ("workflow_dispatch", "false", "1", "1", "true"),
+])
+def test_only_one_start_an_hour_updates(tmp_path, event, timer, saved, failed, go):
+    flow = workflow("cloud.yml")
     assert flow["jobs"]["run"]["needs"] == "due" and flow["jobs"]["run"]["if"] == "needs.due.outputs.go == 'true'"
     gh = tmp_path / "gh"  # answers like `gh api ... --jq`: minutes, or nothing and an error
     gh.write_text(f'#!/bin/bash\ncase "$2" in */releases/tags/db) m="{saved}";; *status=failure*) m="{failed}";; esac\n[ -n "$m" ] && echo "$m"\n')
     gh.chmod(0o755)
     out = tmp_path / "output"
     subprocess.run(["bash", "-e", "-c", flow["jobs"]["due"]["steps"][0]["run"]], check=True, capture_output=True, env={
-        "PATH": f"{tmp_path}:/usr/bin:/bin", "GITHUB_EVENT_NAME": event, "GITHUB_REPOSITORY": "o/r", "GITHUB_OUTPUT": str(out)})
+        "PATH": f"{tmp_path}:/usr/bin:/bin", "GITHUB_EVENT_NAME": event, "TIMER": timer, "GITHUB_REPOSITORY": "o/r",
+        "GITHUB_OUTPUT": str(out)})
     assert out.read_text() == f"go={go}\n"
+
+
+def test_every_update_starts_the_timer_of_the_next_one():
+    update, timer = workflow("cloud.yml"), workflow("next.yml")
+    last = update["jobs"]["next"]
+    assert last["needs"] == ["due", "run"] and last["if"].startswith("always() && needs.due.outputs.go == 'true'")  # failed ones too
+    assert "gh workflow run next.yml" in last["steps"][0]["run"] and last["permissions"] == {"actions": "write"}
+    wait = timer["jobs"]["start"]
+    assert wait["environment"]["name"] == "hourly"  # its wait timer is the hour; nothing waits on a machine
+    assert "gh workflow run cloud.yml" in wait["steps"][0]["run"] and "-f timer=true" in wait["steps"][0]["run"]
+    assert update[True]["workflow_dispatch"]["inputs"]["timer"]["default"] is False  # YAML reads the key "on" as true
+    assert timer["concurrency"] == {"group": "next", "cancel-in-progress": True} != update["concurrency"]

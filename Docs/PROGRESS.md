@@ -7,9 +7,9 @@ every feature's status is in [FEATURE_PARITY.md](FEATURE_PARITY.md).
 
 | | |
 | --- | --- |
-| Online | LIVE since 2026-12-06 10:30 CET: <https://hitseer-ai.web.app>, read-only build published by the GitHub Actions workflow `cloud` about once an hour (since 2026-12-06 evening; four times a day before); database as an encrypted dump in the release `db` (key: secret `DB_KEY`, copies in `data/cloud-db-key.txt` and the owner's private companion repository); Firebase Spark, no billing. Nothing runs on the Mac |
+| Online | LIVE since 2026-12-06 10:30 CET: <https://hitseer-ai.web.app>, read-only build published by the GitHub Actions workflow `cloud` once an hour (since 2026-12-06 evening; four times a day before); database as an encrypted dump in the release `db` (key: secret `DB_KEY`, copies in `data/cloud-db-key.txt` and the owner's private companion repository); Firebase Spark, no billing. Nothing runs on the Mac |
 | Full app | <http://127.0.0.1:8710> only when started on a Mac (pause the workflow first, CLOUD.md). The Mac's worker, server and tunnel were stopped on 2026-12-06; its database is an older copy |
-| Tests | 214 offline passed (2026-12-06), 5 live passed (2026-12-05); online version: all 48 pages fine at 320, 390 and 1280 px, live site included |
+| Tests | 217 offline passed (2026-12-06), 5 live passed (2026-12-05); online version: all 48 pages fine at 320, 390 and 1280 px, live site included |
 | Repo | github.com/moaazafzal/hitseer-ai, public since 2026-12-06 (free Actions minutes; no licence, all rights reserved) |
 
 ## Data after the first collection day (22:30)
@@ -53,9 +53,11 @@ every feature's status is in [FEATURE_PARITY.md](FEATURE_PARITY.md).
     ran off small phones; tabs of a game page now have their own address (`?tab=ads`).
   - Looked at and not used: Apple's Ad Repository (robots.txt of its API host disallows everything), TikTok's
     Commercial Content API (needs an approved key), Google's dataset (needs a Google Cloud login).
-- **Three start times an hour.** After the switch to hourly runs GitHub dropped the first two scheduled starts (20:17 and
-  21:17 UTC; workflow active, no incident on its status page). The cron now has three an hour and a job `due` that lets
-  only one of them update the site ([CLOUD.md](CLOUD.md#schedule-budget-and-what-runs)).
+- **Updates start each other.** Of the first eight scheduled starts (four times a day, then hourly, then three an hour) GitHub
+  ran one, 3.5 hours late; the workflow was active and the status page showed no incident. Every update now starts a
+  timer for the next one: the workflow `next` waits 50 minutes in the environment `hourly` (a wait timer, which needs no
+  machine) and then starts `cloud`. The schedule stays as safety net, and the job `due` keeps updates at least 45 minutes
+  apart ([CLOUD.md](CLOUD.md#schedule-budget-and-what-runs)).
 - **Icon and share picture** (owner: "make a really great icon or images if needed from chat gpt"). Twelve ChatGPT
   concepts in two rounds; chosen: an eye with four rising chart bars as lashes and a spark as pupil, because it says
   "seer" and "charts" at once and still reads at 16 px (runner-up: a crystal ball). Redrawn as vector geometry in

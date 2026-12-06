@@ -5,8 +5,9 @@ name: cloud
 
 on:
   schedule:
-    # One update an hour. GitHub starts scheduled runs late or not at all when it is busy (the first two hourly ones never
-    # came on 2026-12-06), so there are three chances an hour: the first one that comes updates, the job "due" ends the rest.
+    # Every update starts a timer for the next one (next.yml). These starts are the safety net for a timer that got lost.
+    # GitHub starts scheduled runs late or not at all when it is busy (none came on the evening of 2026-12-06), so there are
+    # three an hour; the job "due" ends those that come too early.
     - cron: "11,31,51 * * * *"
   workflow_dispatch:
     inputs:
@@ -15,6 +16,10 @@ on:
         default: "7"
       publish_only:
         description: Skip collection, publish the saved data
+        type: boolean
+        default: false
+      timer:
+        description: Set by next.yml (update only when one is due)
         type: boolean
         default: false
 
@@ -36,13 +41,14 @@ jobs:
       go: ${{ steps.check.outputs.go }}
     steps:
       - name: Is an update due?
-        # Manual runs always go. A scheduled one goes when the last update and the last failed run are 45 minutes old.
+        # Manual runs always go. Others go when the last update and the last failed run are 45 minutes old.
         id: check
         env:
           GH_TOKEN: ${{ github.token }}
+          TIMER: ${{ inputs.timer }}
         run: |
           go=true
-          if [ "$GITHUB_EVENT_NAME" = schedule ]; then
+          if [ "$GITHUB_EVENT_NAME" = schedule ] || [ "$TIMER" = true ]; then
             saved=$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/db" --jq \
               '.assets[] | select(.name == "aquascout.dump.enc") | (now - (.updated_at | fromdateiso8601)) / 60 | floor' || true)
             failed=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/cloud.yml/runs?status=failure&per_page=1" --jq \
@@ -131,7 +137,7 @@ jobs:
       - name: Keep the schedule alive
         # GitHub pauses the schedule of a public repository after 60 days without activity. When nothing was pushed
         # for 45 days, an empty commit keeps the hourly runs going (it starts no workflow).
-        if: ${{ !cancelled() && github.event_name == 'schedule' }}
+        if: ${{ !cancelled() && (github.event_name == 'schedule' || inputs.timer) }}
         run: |
           quiet_days=$(( ($(date +%s) - $(git log -1 --format=%ct)) / 86400 ))
           if [ "$quiet_days" -ge 45 ]; then
@@ -140,3 +146,17 @@ jobs:
             git commit --allow-empty -m "Keep the hourly cloud runs scheduled ($quiet_days days without a push)"
             git push origin "HEAD:$GITHUB_REF" || echo "::warning::keep-alive push failed; the next run tries again"
           fi
+
+  next:
+    # Also after a failed update: the next one tries again.
+    needs: [due, run]
+    if: always() && needs.due.outputs.go == 'true' && !inputs.publish_only
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
+      - name: Start the timer for the next update
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run next.yml --repo "$GITHUB_REPOSITORY"

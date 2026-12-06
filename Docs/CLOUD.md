@@ -11,7 +11,7 @@ the release `db`, whose database dumps are therefore encrypted ([Privacy](#priva
 the code is not open source: all rights stay with the owner.
 
 ```
-GitHub Actions, workflow .github/workflows/cloud.yml, about once an hour (+ manual runs)
+GitHub Actions, workflow .github/workflows/cloud.yml, once an hour (next.yml is the timer) + manual runs
   1. Postgres 17 in Docker  <-  decrypt  <-  release "db": aquascout.dump.enc (pg_dump of the whole database)
   2. python -m scout cloud-run --budget 7 --analyze 2    collect in 7 parallel lanes, then analyse
   3. pg_dump  ->  encrypt (secret DB_KEY)  ->  release "db" (newest dump + the one before)
@@ -53,11 +53,17 @@ The browser does the work the server does in the full app, from exported JSON, s
 
 ## Schedule, budget and what runs
 
-- **When:** one update an hour from three start times (cron `11,31,51 * * * *`). GitHub starts scheduled runs late
-  under load and drops some: on 2026-12-06 the 06:17 run never came, the 12:17 run came at 15:45, and after the switch
-  to one start an hour the first two (20:17 and 21:17) never came. The job `due` therefore checks each scheduled start:
-  it goes on only when the last saved database and the last failed run are at least 45 minutes old, otherwise the run
-  ends after a few seconds. Manual runs always go. `SCOUT_CLOUD_EVERY_H` in the workflow is the hours between updates.
+- **When:** once an hour. At its end every update starts the workflow `next` (`.github/workflows/next.yml`), whose job
+  waits in the environment `hourly` and then starts the next update. The environment has a
+  [wait timer](https://docs.github.com/en/actions/reference/workflows-and-actions/deployments-and-environments) of 50
+  minutes; a waiting job gets no machine and costs no minutes. A newer timer replaces an older one, so an update started
+  by hand moves the rhythm instead of doubling it.
+- **Safety net:** three scheduled starts an hour (cron `11,31,51 * * * *`) get the updates going again when a timer was
+  lost. They are not the clock because GitHub starts scheduled runs late under load and drops some: on 2026-12-06 one of
+  six came by 21:50 UTC, 3.5 hours late.
+- **Never twice:** the job `due` lets a timer or a scheduled start go on only when the last saved database and the last
+  failed run are at least 45 minutes old; otherwise the run ends after a few seconds. Updates started by hand always go.
+  `SCOUT_CLOUD_EVERY_H` in the workflow is the hours between updates.
 - **How long:** collection 7 minutes in seven lanes at once, then up to 2 minutes of analysis; with restore, save,
   build and deploy the first full run took 9 minutes (2026-12-06; restore 20 s, save 10 s, build and export 25 s,
   deploy 40 s). `timeout-minutes: 35`. Runs never overlap (`concurrency: cloud`).
@@ -110,8 +116,7 @@ The browser does the work the server does in the full app, from exported JSON, s
   (cron `17 0,6,12,18 * * *` and `SCOUT_CLOUD_EVERY_H: "6"`), about 1,250 minutes a month.
 - **GitHub's terms:** Actions may be used to build, test and publish the repository's own project, not as a general
   compute service. This workflow runs the project's own code and publishes its website; keep it that way (one run
-  of about 10 minutes an hour plus two checks of a few seconds, nothing that runs nonstop, nothing unrelated to HitSeer
-  AI).
+  of about 10 minutes an hour plus a few checks of seconds, nothing that runs nonstop, nothing unrelated to HitSeer AI).
 - **60 days without activity:** GitHub pauses the schedule of a public repository when nothing happened in it for
   60 days. The workflow's last step makes an empty commit when nothing was pushed for 45 days. If the schedule was
   paused anyway: Actions → cloud → Enable workflow, or `gh workflow enable cloud.yml`.
@@ -171,12 +176,16 @@ tokens in a step.
    `pg_dump -Fc -Z 6 -f /tmp/aquascout.dump aquascout`, then
    `SCOUT_DB_KEY=$(cat data/cloud-db-key.txt) deploy/cloud/db.sh seed /tmp/aquascout.dump` and delete
    `/tmp/aquascout.dump`. `save` refuses to replace the dump with a database of fewer than 1,000 apps (`MIN_APPS`).
-4. **First run:** `gh workflow run cloud.yml`, then `gh run watch`.
+4. **Timer:** `gh api -X PUT repos/OWNER/REPO/environments/hourly -F wait_timer=50` (wait timers are free in public
+   repositories only). Without it the timer ends at once, `due` refuses the early update and the scheduled starts are all
+   that is left.
+5. **First run:** `gh workflow run cloud.yml`, then `gh run watch`. It starts the first timer.
 
 ## Operating it
 
 ```bash
 gh run list --workflow cloud.yml                # recent runs
+gh run list --workflow next.yml --limit 1       # the timer: "waiting" until the next update starts
 gh run view <id> --log                          # one run's log (the cloud-run summary lists every job)
 gh workflow run cloud.yml                       # run now (budget input: -f budget=5)
 gh workflow run cloud.yml -f publish_only=true  # republish the saved data without collecting
@@ -190,18 +199,22 @@ Use the file name `cloud.yml`: `gh workflow disable cloud` once answered "Could 
   and the next run restores the previous one. `restore` also falls back by itself when a dump does not decrypt or
   does not load.
 - **Website rollback:** Firebase console → Hosting → release history → Rollback.
-- **Change schedule or budget:** edit the cron line, the 45 minutes in the job `due` and `SCOUT_CLOUD_EVERY_H` together,
-  or `--budget`, in `.github/workflows/cloud.yml`. A run must end well within the hour (now about 10 minutes).
+- **Change schedule or budget:** change the wait timer (setup step 4), the cron line, the 45 minutes in the job `due` and
+  `SCOUT_CLOUD_EVERY_H` together, or `--budget`. A run must end well within the hour (now about 10 minutes).
+- **Failed updates:** GitHub mails only about runs that a person or the schedule started, not about those the timer
+  started. "Updated ... ago" at the top of the website and Data health show when updates stopped.
 
 ## Running the full app on a Mac again
 
-1. `gh workflow disable cloud.yml`, so two collectors do not write two diverging databases.
+1. `gh workflow disable cloud.yml`, so two collectors do not write two diverging databases (a waiting timer sees that and
+   does nothing).
 2. `SCOUT_DB_KEY=$(cat data/cloud-db-key.txt) deploy/cloud/db.sh fetch /tmp/aquascout.dump` (downloads and
    decrypts the newest dump), then
    `dropdb aquascout; createdb aquascout; pg_restore --no-owner --no-acl -d aquascout /tmp/aquascout.dump`,
    `rm /tmp/aquascout.dump` and `.venv/bin/python -m scout init`.
 3. Start the worker and the server as in the README.
-4. Back to the cloud: stop the worker, dump and `seed` as in Setup step 3, `gh workflow enable cloud.yml`.
+4. Back to the cloud: stop the worker, dump and `seed` as in Setup step 3, `gh workflow enable cloud.yml`,
+   `gh workflow run cloud.yml`.
 
 While the cloud website is live, never run a worker with `SCOUT_REMOTE_ENABLED=true`: its `remote_publish` job
 deploys the old tunnel launcher to the same Firebase project, over the website.
@@ -210,7 +223,8 @@ deploys the old tunnel launcher to the same Firebase project, over the website.
 
 | Path | What |
 | --- | --- |
-| `.github/workflows/cloud.yml` | Job `due` (is an update due?), then the run: Postgres, restore, collect, save, build, export, deploy, keep-alive commit |
+| `.github/workflows/cloud.yml` | Job `due` (is an update due?), then the run: Postgres, restore, collect, save, build, export, deploy, keep-alive commit; job `next` starts the timer |
+| `.github/workflows/next.yml` | The timer: waits in the environment `hourly`, then starts `cloud.yml` |
 | `deploy/cloud/db.sh` | `restore`, `save`, `seed`, `fetch` against the release `db`, encrypting and decrypting with `SCOUT_DB_KEY` (uploads first, renames after, so a failed upload loses nothing) |
 | `deploy/cloud/firebase.json` | Hosting: SPA rewrite, `no-cache`, security headers, `noindex` |
 | `scout/cloud.py` | Lanes, due rules (`EVERY_RUN`, `ROTATING`, `RUN_EVERY_H`), the time-boxed run (`python -m scout cloud-run [--plan]`) |
