@@ -40,7 +40,8 @@ every feature's status is in [FEATURE_PARITY.md](FEATURE_PARITY.md).
   tiles with one amber hit on top. Now in the browser tab, the sidebar, the phone header (new, links to Overview), the
   sign-in page, phone home screens (`site.webmanifest`, can be installed as an app), link previews and the README;
   `theme-color` follows light and dark mode. Firebase answers a missing file with `index.html` and status 200, so
-  `scripts/online_check.py` now also checks every icon file.
+  `scripts/online_check.py` now also checks every icon file. Published at 20:02 UTC (run 47694977373): all nine files
+  answer with the right type and match the repository, Chrome accepts the manifest, all 37 live pages fine.
 - **Private companion repository for secrets** (owner: "make a new repo and make it private and you can save there the
   keys or other things which is secret"). It holds the database key, the admin password and session key of the full
   app and the Mac's `.env`, with restore and replacement steps. Created empty and confirmed private before the first

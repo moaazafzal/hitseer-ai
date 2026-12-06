@@ -73,8 +73,9 @@ The share picture's game symbols come from `web/art/pictograms.png` (a ChatGPT s
    or list the account's private repositories): add or update a secret there in the same session as anywhere else.
 5. **X-Ray / Game DNA output is internal.** Extracted code, configs and assets are for analysis only; never ship or
    redistribute them. AI ideas must be original games, never recreations of an existing game.
-6. **€0.** No paid API, hosting or inference, and no GitHub Copilot (paid; owner's decision 2026-12-06). AI runs through the local `claude` CLI with API-key variables stripped
-   from its environment, so it can never bill an API account.
+6. **€0.** No paid API, hosting or inference, and no GitHub Copilot (paid; owner's decision 2026-12-06). AI runs
+   through the local `claude` CLI with API-key variables stripped from its environment, so it can never bill an API
+   account.
 
 ## Code map
 
