@@ -44,7 +44,9 @@ every feature's status is in [FEATURE_PARITY.md](FEATURE_PARITY.md).
   `apple_new_apps` 3,622 new App Store games found, 132 charts, 90 product pages, 136 reviews, four jobs stopped at
   their deadline as planned; live site checked in headless Chrome (37 pages, two widths, no errors); then the tunnel
   and the local server were stopped. Seen in that run: the App Store lookup lane idled for 7 minutes because
-  `apple_enrich` ran first with an empty queue; queue jobs now run again while their lane has time.
+  `apple_enrich` ran first with an empty queue; queue jobs now run again while their lane has time. Third run
+  (with that change, 9 minutes): `apple_enrich` and `apple_discovery` ran 8 times each, `apple_pages` filled its
+  lane, 1,213 more games (28,985); live site fine at 320, 390 and 1280 px.
 - **Phone layout:** `scripts/online_check.py` now also checks 320 px and fails when a page is wider than the screen.
   It found 17 pages too wide at 320 px (grids whose cards grew to their table's width, tables without a scroll box,
   search boxes with a fixed width, long Android permission names on X-Ray reports); fixed in the shared components
