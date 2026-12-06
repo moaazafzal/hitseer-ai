@@ -1,4 +1,4 @@
-"""Ad creative sources.
+"""Ad creative sources besides Snapchat's Ads Gallery (snap.py, the live one).
 
 - Meta Ad Library API (official, graph.facebook.com/ads_archive): needs SCOUT_META_ACCESS_TOKEN from a
   Meta developer account with confirmed identity. Commercial ads only where delivered to the EU/UK.
@@ -6,8 +6,9 @@
 - AdScope (Aqua-Games/ads-scraper): the studio's own ad collector. If its database exists we read it
   read-only and keep its provenance; its collection methods are AdScope's responsibility.
 - Store videos: App Store / Play promo videos are listed as "store creatives", never as ads.
-- AppLovin, Mintegral, Unity, ironSource, Moloco, TikTok: no public library usable here (TikTok's library
-  robots.txt disallows automation and its API is for approved researchers). Shown as blocked.
+- Not read: TikTok (the library's robots.txt disallows automation; its Commercial Content API needs an approved key),
+  Google (its public dataset needs a Google Cloud login), Apple (robots.txt disallows the Ad Repository's API host).
+  Game pages link to their search pages instead. AppLovin, Mintegral, Unity, ironSource, Moloco publish no library.
 """
 from __future__ import annotations
 

@@ -85,7 +85,7 @@ export function Health({ user }: { user: any }) {
         </Card>
       </div>
       <Card title="Integrations">
-        <KV rows={[["Meta Ad Library token", h.integrations.meta_ad_library ? "set" : "not set (Meta ads off)"], ["Exodus token", h.integrations.exodus ? "set" : "not set (optional)"], ["Steam Web API key", h.integrations.steam_catalog_key ? "set" : "not set (weekly full Steam catalogue off)"], ["AI provider", h.integrations.ai_provider], ["Aqua extractor (X-Ray)", h.integrations.extractor ? "installed" : "missing"]]} />
+        <KV rows={[["Snapchat Ads Gallery", "on, needs no key"], ["Meta Ad Library token", h.integrations.meta_ad_library ? "set" : "not set (Meta ads off)"], ["Exodus token", h.integrations.exodus ? "set" : "not set (optional)"], ["Steam Web API key", h.integrations.steam_catalog_key ? "set" : "not set (weekly full Steam catalogue off)"], ["AI provider", h.integrations.ai_provider], ["Aqua extractor (X-Ray)", h.integrations.extractor ? "installed" : "missing"]]} />
       </Card>
     </Page>
   );

@@ -1,11 +1,12 @@
 import { useMemo, useState } from "react";
-import { Link, Navigate, useNavigate, useParams } from "react-router-dom";
+import { Link, Navigate, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { api } from "../api";
 import { STATIC } from "../brand";
+import { AdGrid, OtherLibraries } from "../components/Ads";
 import { Chart } from "../components/Chart";
 import { PreviewVideo } from "../components/Video";
-import { AddToList, AppTable, Badge, Button, Card, Empty, ErrorBox, Icon, Input, KV, Markdown, Notice, Page, PlatformBadge, Spinner, Tabs, ago, fmtDate, fmtDateTime, fmtInt, tagLabel, useApi } from "../components/ui";
+import { AddToList, AppTable, Badge, Button, Card, Empty, ErrorBox, Icon, Input, KV, Markdown, Notice, Page, Pager, PlatformBadge, Select, Spinner, Tabs, ago, fmtCompact, fmtDate, fmtDateTime, fmtInt, tagLabel, useApi } from "../components/ui";
 
 const EVENT_LABEL: Record<string, string> = {
   first_seen: "First seen", new_release: "New release", version_update: "Update", title_change: "Renamed", developer_change: "Transferred",
@@ -163,14 +164,62 @@ function TagEditor({ app }: { app: any }) {
   );
 }
 
+// What the search of Snapchat's Ads Gallery says about a game without ads there (queries.ad_checks).
+function NoSnapchatAds({ check }: { check: any }) {
+  const names = (check?.names || []).map((n: string) => `“${n}”`).join(" or ");
+  if (!names) return <Empty title="Not searched on Snapchat" note="The studio's name is too short or too general to search Snapchat's Ads Gallery for it." />;
+  if (!check.checked_at) return <Empty title="Not searched on Snapchat yet" note={`HitSeer works through the studios hour by hour, those with a new game high in the charts first. It will look for ads paid by ${names}.`} />;
+  return (
+    <Empty title="No Snapchat ads found" note={<>
+      {check.found ? `Snapchat's Ads Gallery has ${fmtInt(check.found)} ads by advertisers named ${names}, but ${check.complete ? "none is for this game" : "none of those read so far is for this game"}.`
+        : `Snapchat's Ads Gallery has no ad paid by ${names} in the EU or Turkey in the last 12 months.`} Checked {fmtDate(check.checked_at)}.
+    </>} />
+  );
+}
+
+function GameAds({ a }: { a: any }) {
+  const [sort, setSort] = useState("views");
+  const [offset, setOffset] = useState(0);
+  const limit = 24;
+  const q = useApi<any>(a.ads_count ? `/api/ads?app_id=${a.id}&sort=${sort}&limit=${limit}&offset=${offset}` : null);
+  const mobile = a.platform !== "steam";
+  return (
+    <div className="space-y-4">
+      {a.ads_count > 0 && (
+        <Card title={`${fmtInt(a.ads_count)} ad${a.ads_count > 1 ? "s" : ""}`}
+          actions={a.ads_count > 1 && <Select title="Sort" value={sort} onChange={(v) => { setSort(v); setOffset(0); }} options={[["views", "Most views"], ["growth", "Growing fastest"], ["newest", "Newest"]]} />}>
+          <div className="text-[13px] text-ink-2 mb-3">
+            {a.ads_views
+              ? <><b className="text-ink">{fmtCompact(a.ads_views)} views</b> on Snapchat in the EU and Turkey. One card is one video or picture, which often runs in several ads.{a.ad_check?.checked_at ? ` Checked ${fmtDate(a.ad_check.checked_at)}.` : ""}</>
+              : "Earlier captures. Their pictures expired at the source, but each card opens the ad on its public page."}
+          </div>
+          {q.isLoading ? <Spinner /> : q.error ? <ErrorBox error={q.error} /> : (
+            <>
+              <AdGrid items={q.data.items} showGame={false} />
+              <Pager total={q.data.total} limit={limit} offset={offset} onChange={setOffset} />
+              {q.data.total < a.ads_count && <div className="text-[12px] text-ink-2">The online version keeps {a.ads_views ? `the ${fmtInt(q.data.total)} most seen ones` : `${fmtInt(q.data.total)} of them`}.</div>}
+            </>
+          )}
+        </Card>
+      )}
+      {mobile && !a.ads_views && <Card><NoSnapchatAds check={a.ad_check} /></Card>}
+      <Card title={a.ads_count > 0 ? "Other ad libraries" : "Look on the other networks"}>
+        <div className="text-[13px] text-ink-2 mb-1">HitSeer may not read these libraries by program, but you can look: each button opens one in a new tab, with the search filled in where the library allows it.</div>
+        <OtherLibraries title={a.title} studio={a.ad_check?.names?.[0] || a.developer_info?.name} />
+      </Card>
+    </div>
+  );
+}
+
 export function AppDetail() {
   const { id } = useParams();
   const nav = useNavigate();
   const qc = useQueryClient();
-  const [tab, setTab] = useState("overview");
+  const [sp, setSp] = useSearchParams();
+  const tab = sp.get("tab") || "overview"; // in the address, so that a tab can be linked
+  const setTab = (t: string) => setSp(t === "overview" ? {} : { tab: t }, { replace: true });
   const q = useApi<any>(`/api/apps/${id}`);
   const similar = useApi<any[]>(tab === "similar" ? `/api/apps/${id}/similar` : null);
-  const ads = useApi<any>(tab === "ads" ? `/api/ads?app_id=${id}` : null);
   const refresh = useMutation({ mutationFn: () => api(`/api/apps/${id}/refresh`, { method: "POST" }), onSuccess: () => qc.invalidateQueries() });
   if (q.isLoading) return <Spinner />;
   if (q.error) return <Page title="App"><ErrorBox error={q.error} /></Page>;
@@ -193,11 +242,11 @@ export function AppDetail() {
         <Card><div className="pt-3 text-[12px] text-ink-2">Rating</div><div className="text-[20px] font-semibold">{a.rating ? `${Number(a.rating).toFixed(2)} ★` : "–"}</div><div className="text-[12px] text-ink-2">{fmtInt(a.rating_count)} ratings</div></Card>
         <Card><div className="pt-3 text-[12px] text-ink-2">Installs</div><div className="text-[20px] font-semibold">{a.installs_exact ? fmtInt(a.installs_exact) : a.installs_label || "–"}</div><div className="text-[12px] text-ink-2">{a.platform === "ios" ? "Apple publishes none" : a.platform === "steam" ? "SteamSpy range" : "exact store counter"}</div></Card>
         <Card><div className="pt-3 text-[12px] text-ink-2">Best chart rank</div><div className="text-[20px] font-semibold">{a.best_rank ? `#${a.best_rank}` : "–"}</div><div className="text-[12px] text-ink-2">{a.last_chart_at ? `seen ${ago(a.last_chart_at)}` : "not charting"}</div></Card>
-        <Card><div className="pt-3 text-[12px] text-ink-2">Released</div><div className="text-[20px] font-semibold">{fmtDate(a.released_at)}</div><div className="text-[12px] text-ink-2">first seen {fmtDate(a.first_seen_at)}</div></Card>
-        <Card><div className="pt-3 text-[12px] text-ink-2">Last update</div><div className="text-[20px] font-semibold">{fmtDate(a.store_updated_at)}</div><div className="text-[12px] text-ink-2">v{a.version || "?"}</div></Card>
+        <Card><div className="pt-3 text-[12px] text-ink-2">Released</div><div className="text-[17px] sm:text-[20px] font-semibold whitespace-nowrap">{fmtDate(a.released_at)}</div><div className="text-[12px] text-ink-2">first seen {fmtDate(a.first_seen_at)}</div></Card>
+        <Card><div className="pt-3 text-[12px] text-ink-2">Last update</div><div className="text-[17px] sm:text-[20px] font-semibold whitespace-nowrap">{fmtDate(a.store_updated_at)}</div><div className="text-[12px] text-ink-2">v{a.version || "?"}</div></Card>
         <Card><div className="pt-3 text-[12px] text-ink-2">Monetisation</div><div className="text-[15px] font-semibold mt-1">{a.is_free === false ? `${a.price} ${a.currency}` : "Free"}{a.has_iap ? " · IAP" : ""}{a.has_ads ? " · Ads" : ""}</div><div className="text-[12px] text-ink-2">{a.iap_range || (a.has_iap === null ? "IAP unknown yet" : "")}</div></Card>
       </div>
-      <Tabs tabs={[["overview", "Overview"], ["history", "History"], ["timeline", "Timeline"], ["reviews", "Reviews"], ["similar", "Similar"], ["ads", `Ads (${a.ads_count})`], ["xray", "X-Ray"], ...(STATIC ? [] : [["art", "AI art brief"] as [string, string]])]} value={tab} onChange={setTab} />
+      <Tabs tabs={[["overview", "Overview"], ["history", "History"], ["timeline", "Timeline"], ["reviews", "Reviews"], ["similar", "Similar"], ["ads", a.ads_count ? `Ads (${a.ads_count})` : "Ads"], ["xray", "X-Ray"], ...(STATIC ? [] : [["art", "AI art brief"] as [string, string]])]} value={tab} onChange={setTab} />
       {tab === "overview" && (
         <div className="grid lg:grid-cols-3 gap-4">
           <div className="lg:col-span-2 space-y-4">
@@ -249,13 +298,7 @@ export function AppDetail() {
       {tab === "timeline" && <Timeline id={a.id} />}
       {tab === "reviews" && <Reviews id={a.id} />}
       {tab === "similar" && <Card title="Similar games">{similar.isLoading ? <Spinner /> : <AppTable items={similar.data || []} cols={["genre", "tags", "released", "ratings", "installs", "best_rank"]} />}</Card>}
-      {tab === "ads" && (
-        <Card title="Ad creatives">
-          {ads.isLoading ? <Spinner /> : (ads.data?.items || []).length === 0 ? <Empty title="No ads linked to this app" note="Ads come from the Meta Ad Library API (needs a token) and AdScope captures." /> : (
-            <div className="grid md:grid-cols-3 gap-3">{ads.data.items.map((c: any) => <Link key={c.id} to={`/ads?ad=${c.id}`} className="border border-line rounded-lg p-2 text-[12px]"><div className="font-medium">{c.network} · {c.format}</div><div className="text-ink-2">{fmtDate(c.first_seen)} – {fmtDate(c.last_seen)}</div>{c.thumb_url && <img src={c.thumb_url} alt="" referrerPolicy="no-referrer" className="mt-1 rounded" />}</Link>)}</div>
-          )}
-        </Card>
-      )}
+      {tab === "ads" && <GameAds key={a.id} a={a} />}
       {tab === "xray" && (
         <Card title="X-Ray">
           {a.xray ? (
@@ -277,5 +320,5 @@ export function AppByKey() {
   const q = useApi<any>(`/api/apps/by-key/${platform}/${encodeURIComponent(storeId || "")}`);
   if (q.isLoading) return <Spinner />;
   if (q.error) return <Page title="App not tracked"><ErrorBox error={q.error} /></Page>;
-  return <Navigate to={`/apps/${q.data.id}`} replace />;
+  return <Navigate to={`/apps/${q.data.id}${window.location.search}`} replace />;
 }

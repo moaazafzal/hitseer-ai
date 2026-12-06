@@ -7,9 +7,9 @@ every feature's status is in [FEATURE_PARITY.md](FEATURE_PARITY.md).
 
 | | |
 | --- | --- |
-| Online | LIVE since 2026-12-06 10:30 CET: <https://hitseer-ai.web.app>, read-only build published by the GitHub Actions workflow `cloud` every hour at :17 UTC (since 2026-12-06 evening; four times a day before); database as an encrypted dump in the release `db` (key: secret `DB_KEY`, copies in `data/cloud-db-key.txt` and the owner's private companion repository); Firebase Spark, no billing. Nothing runs on the Mac |
+| Online | LIVE since 2026-12-06 10:30 CET: <https://hitseer-ai.web.app>, read-only build published by the GitHub Actions workflow `cloud` about once an hour (since 2026-12-06 evening; four times a day before); database as an encrypted dump in the release `db` (key: secret `DB_KEY`, copies in `data/cloud-db-key.txt` and the owner's private companion repository); Firebase Spark, no billing. Nothing runs on the Mac |
 | Full app | <http://127.0.0.1:8710> only when started on a Mac (pause the workflow first, CLOUD.md). The Mac's worker, server and tunnel were stopped on 2026-12-06; its database is an older copy |
-| Tests | 170 offline passed (2026-12-06), 5 live passed (2026-12-05); online version: all 37 pages fine at 320, 390 and 1280 px, live site included |
+| Tests | 210 offline passed (2026-12-06), 5 live passed (2026-12-05); online version: all 48 pages fine at 320, 390 and 1280 px, live site included |
 | Repo | github.com/moaazafzal/hitseer-ai, public since 2026-12-06 (free Actions minutes; no licence, all rights reserved) |
 
 ## Data after the first collection day (22:30)
@@ -32,6 +32,26 @@ every feature's status is in [FEATURE_PARITY.md](FEATURE_PARITY.md).
 
 ### 2026-12-06
 
+- **Live ads from Snapchat** (owner, on the Ads tab of Tidy Room!: "and also why there are no ads here?"). The tab said
+  "Ads (0)" although nobody had looked: the only ads were AdScope captures of 21-24 August, and that game came out on
+  18 November. Now:
+  - New source: Snapchat's Ads Gallery, an official API open to everyone without a key (`scout/sources/snap.py`, hourly
+    job `snap_ads`, cloud lane `snapchat`, migration 006). One row per video and game with views per country, growth
+    between checks, number of ads, playable, the advertiser's own ad names
+    ([how it works](DATA_SOURCES.md#how-the-snapchat-search-works-snap_ads)).
+  - The Ads tab and the Ad Library are new: videos play in the cards, sorting by views, growth or date, filters for start
+    date, country, playables. A game without ads says which company names were searched and when. Buttons run the
+    same search in the Meta, TikTok, Google and Apple libraries, which programs may not read.
+  - The online Ad Library lists ads of tracked games only. 908 of the 1,318 AdScope captures matched no game (mostly
+    novel and shopping apps, some with explicit texts of up to 50,000 characters; 4 MB of the old file).
+  - Fixed on the way: iOS and Android listings whose ids differ only in capitals were never joined (Clash of Clans, Candy
+    Crush Saga, 8 Ball Pool ...); `new_ad` alerts fired again at every refresh of an old ad; the buttons of the Reviews tab
+    ran off small phones; tabs of a game page now have their own address (`?tab=ads`).
+  - Looked at and not used: Apple's Ad Repository (robots.txt of its API host disallows everything), TikTok's
+    Commercial Content API (needs an approved key), Google's dataset (needs a Google Cloud login).
+- **Three start times an hour.** After the switch to hourly runs GitHub dropped the first two scheduled starts (20:17 and
+  21:17 UTC; workflow active, no incident on its status page). The cron now has three an hour and a job `due` that lets
+  only one of them update the site ([CLOUD.md](CLOUD.md#schedule-budget-and-what-runs)).
 - **Icon and share picture** (owner: "make a really great icon or images if needed from chat gpt"). Twelve ChatGPT
   concepts in two rounds; chosen: an eye with four rising chart bars as lashes and a spark as pupil, because it says
   "seer" and "charts" at once and still reads at 16 px (runner-up: a crystal ball). Redrawn as vector geometry in
@@ -204,7 +224,9 @@ every feature's status is in [FEATURE_PARITY.md](FEATURE_PARITY.md).
    and whether the daily cycles complete (`kv` `cycle:apple_charts_daily`); tune `--budget`
    ([CLOUD.md](CLOUD.md#limits-and-cost-0)).
 2. Owner: free tokens for Meta Ad Library, εxodus, Steam (see README); in the cloud they go into repository secrets
-   and the workflow's `env`.
+   and the workflow's `env`. The Meta job (`ads_import`) is not in the cloud yet: move its Meta part into a lane when the
+   token exists. More ad sources need the owner too: an application for TikTok's Commercial Content API, a Google Cloud
+   login for Google's dataset.
 3. Review Movers / Opportunities once 7-14 days of history exist (Movers already works on hours of history).
 4. Test data left in the live database from API checks: list "Test watch" with Royal Match iOS, alert rule "Watch
    updates", saved search "sort games", manual tag `match3` on Royal Match iOS, API key "test", AI ideas 1-3. Delete

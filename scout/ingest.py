@@ -321,10 +321,13 @@ def _snapshot(c: psycopg.Connection, app_id: int, rec: dict) -> None:
 
 
 def _link_counterpart(c: psycopg.Connection, app_id: int, platform: str, store_id: str, bundle: str | None) -> None:
+    """The same id on both stores is the same game; studios often write it with other capitals on iOS."""
     if platform == "ios" and bundle:
-        other = c.execute("SELECT id FROM apps WHERE platform='android' AND store_id=%s", (bundle,)).fetchone()
+        other = c.execute("""SELECT id FROM apps WHERE platform='android' AND lower(store_id)=lower(%s)
+                             ORDER BY store_id=%s DESC LIMIT 1""", (bundle, bundle)).fetchone()
     elif platform == "android":
-        other = c.execute("SELECT id FROM apps WHERE platform='ios' AND bundle_id=%s LIMIT 1", (store_id,)).fetchone()
+        other = c.execute("""SELECT id FROM apps WHERE platform='ios' AND lower(bundle_id)=lower(%s)
+                             ORDER BY bundle_id=%s DESC LIMIT 1""", (store_id, store_id)).fetchone()
     else:
         return
     if other:

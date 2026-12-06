@@ -38,7 +38,7 @@ os.environ.update({
 # Tables holding collected data; seeds (tags, publishers), users and migrations survive between tests.
 DATA_TABLES = (
     "apps, developers, app_snapshots, app_versions, app_events, chart_runs, reviews, app_tag_sources, "
-    "publisher_evidence, app_ads_txt, xray_reports, xray_sdks, ad_creatives, lists, list_items, saved_searches, "
+    "publisher_evidence, app_ads_txt, xray_reports, xray_sdks, ad_creatives, ad_searches, lists, list_items, saved_searches, "
     "alert_rules, alert_events, ai_runs, ideas, radar_days, opportunities, job_runs, source_health, discovery_queue"
 )
 

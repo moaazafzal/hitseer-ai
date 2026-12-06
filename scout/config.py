@@ -40,7 +40,7 @@ def _float(name: str, default: float) -> float:
 DATABASE_URL = _env("SCOUT_DATABASE_URL", "postgresql:///aquascout")
 # Connections the app may open. Cloud runs (Docs/CLOUD.md) run six collection lanes at once and raise it.
 DB_POOL_MAX = _int("SCOUT_DB_POOL_MAX", 12)
-# Hours between two cloud runs (the workflow's cron): a daily or weekly job is due at the run nearest its period.
+# Hours between two cloud runs (the workflow's job "due"): a daily or weekly job is due at the run nearest its period.
 CLOUD_EVERY_H = _float("SCOUT_CLOUD_EVERY_H", 1.0)
 TEST_DATABASE_URL = _env("SCOUT_TEST_DATABASE_URL", "postgresql:///aquascout_test")
 DATA_DIR = Path(_env("SCOUT_DATA_DIR", str(ROOT / "data"))).expanduser()

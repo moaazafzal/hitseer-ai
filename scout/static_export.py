@@ -10,13 +10,16 @@ Layout (under `out/`):
                               (queries.APP_COLS) + gain_7d and X-Ray SDKs / engines. Search, New Releases, Updates,
                               charts, movers, studio and publisher pages join their rows with it in the browser, so
                               every other file carries app ids only.
-  app/<id // 64>.json         {app id: {detail, history, ranks, more_ranks, timeline, reviews}}
+  app/<id // 64>.json         {app id: {detail, history, ranks, more_ranks, timeline, reviews, ads}}; ads: the game's
+                              GAME_ADS most seen creatives with their details
   devs.json, dev/<id // 512>.json   studios (columnar) and studio details (their apps come from apps.json)
   events.json                 app events of the last 30 days (no first_seen; version notes cut to 600 characters)
                               and every studio change, columnar
   charts/<platform>.<country>.<chart>.<category>.json   newest run, the run a day earlier and the runs each Movers
                               window compares with, as id lists (the browser computes ranks, deltas and movers)
-  installs/<days>.json, showcase.json, ads.json, xray.json + xray/<id>.json, publishers.json + publisher/<slug>.json,
+  ads.json                    the Ad Library's list (columnar): per tracked game its most seen, fastest growing and new
+                              creatives
+  installs/<days>.json, showcase.json, xray.json + xray/<id>.json, publishers.json + publisher/<slug>.json,
   overview.json, catalog.json, charts/options.json, radar/latest.json + radar/<day>.json, pulse/<days>.json,
   opportunities/<kind>.json, steam.json, ideas.json, health.json: the REST API's own answers, trimmed.
 Rank history in app bundles is daily (best rank of the day) for the app's three best charts of the last 30 days.
@@ -46,6 +49,10 @@ REVIEWS = 100
 EVENT_DAYS = 30
 NOTES_CHARS = 600
 SHOWCASE_SIZE = 1500
+GAME_ADS = 60  # creatives on a game's page, the most seen ones
+LIBRARY_ADS = 12  # creatives per game in the Ad Library, by views and by growth
+LIBRARY_NEW_DAYS = 60  # newer creatives are all listed there
+AD_TEXT_CHARS = 400  # of an ad's text in that list, about what a card shows; the game's page has the whole text
 INSTALL_DAYS = (3, 7, 14, 30)
 PULSE_DAYS = (14, 30, 90)
 OPPORTUNITY_KINDS = ("tag_combo", "niche_gap", "tag_momentum", "rising_app", "publisher_focus")
@@ -57,6 +64,8 @@ INDEX_FIELDS = APP_FIELDS + ["gain_7d", "sdks", "engine"]
 DEV_FIELDS = ["id", "platform", "store_dev_id", "name", "website", "email", "country", "starred", "watched", "app_count",
               "game_count", "publisher_score", "publisher_id", "publisher", "publisher_slug", "is_game_dev",
               "last_release", "last_update"]
+AD_FIELDS = [c.strip().removeprefix("c.") for c in queries.AD_COLS.split(",")] + ["media_expires_at", "media_expired"]
+AD_DETAILS = ("names", "headlines", "cta", "languages", "views", "story")  # parts of ad_creatives.raw shown for one ad
 EVENT_FIELDS = ["event_id", "kind", "occurred_at", "detected_at", "old", "new", "id"]
 DEV_INFO = ("id", "name", "store_dev_id", "website", "email", "address", "country", "privacy_url", "publisher_id",
             "publisher_score", "starred", "watched", "app_count", "game_count")
@@ -175,8 +184,33 @@ def _provenance(a: dict) -> dict:
     }
 
 
+def _ads(where: str, args: tuple = ()) -> list[dict]:
+    """Creatives in the Ad Library's order. Links to media that has expired are left out: they are long and dead."""
+    from .sources.ads import with_media_status
+    rows = [with_media_status(r) for r in db.q(f"""
+        SELECT {queries.AD_COLS}, c.raw FROM (
+            SELECT *, row_number() OVER (PARTITION BY app_id ORDER BY impressions DESC NULLS LAST, id DESC) AS by_views,
+                   row_number() OVER (PARTITION BY app_id ORDER BY impressions_gain DESC NULLS LAST, id DESC) AS by_growth
+            FROM ad_creatives) c
+        WHERE {where} ORDER BY {queries.AD_SORTS["views"]}""", args)]
+    for r in rows:
+        if r["media_expired"]:
+            r["media_url"] = r["thumb_url"] = None
+    return rows
+
+
+def ad_library() -> dict:
+    """Ads of tracked games only. The AdScope captures that match no game are mostly other products (novel and shopping
+    apps), some with texts of 50,000 characters."""
+    rows = _ads("""c.app_id IS NOT NULL AND (c.by_views <= %s OR (c.impressions_gain > 0 AND c.by_growth <= %s)
+                                             OR c.first_seen >= current_date - %s::int)""", (LIBRARY_ADS, LIBRARY_ADS, LIBRARY_NEW_DAYS))
+    for r in rows:
+        r["body"] = r["body"] and r["body"][:AD_TEXT_CHARS]
+    return {**_columnar(rows, AD_FIELDS), "per_game": LIBRARY_ADS, "new_days": LIBRARY_NEW_DAYS, "coverage": queries.ad_coverage()}
+
+
 def app_bundles(write: _Writer, index: list[dict]) -> int:
-    """queries.get_app + history + ranks + timeline + reviews for every app, written per range of APP_SHARD ids."""
+    """queries.get_app + history + ranks + timeline + reviews + ads for every app, written per range of APP_SHARD ids."""
     cols = [r["column_name"] for r in db.q("""SELECT column_name FROM information_schema.columns
                                               WHERE table_schema = 'public' AND table_name = 'apps' ORDER BY ordinal_position""")]
     detail_cols = ", ".join(f"a.{c}" for c in cols if c != "search")
@@ -186,7 +220,13 @@ def app_bundles(write: _Writer, index: list[dict]) -> int:
     latest = _latest_ranks()
     ranks, more_ranks = _rank_history()
     xray = _xray_latest()
-    ads = {r["app_id"]: r["n"] for r in db.q("SELECT app_id, count(*) AS n FROM ad_creatives WHERE app_id IS NOT NULL GROUP BY 1")}
+    ad_totals = {r["app_id"]: r for r in db.q("""SELECT app_id, count(*) AS n, sum(impressions)::bigint AS views FROM ad_creatives
+                                                 WHERE app_id IS NOT NULL GROUP BY 1""")}
+    ads: dict[int, list[dict]] = defaultdict(list)
+    for r in _ads("c.app_id IS NOT NULL AND c.by_views <= %s", (GAME_ADS,)):
+        raw = r.pop("raw") or {}
+        ads[r["app_id"]].append({k: v for k, v in r.items() if v is not None} | {"raw": {k: raw[k] for k in AD_DETAILS if raw.get(k)}})
+    ad_checks = queries.ad_checks()
     top = max(by_id, default=-1)
     written = 0
     for shard in range(top // APP_SHARD + 1):
@@ -227,13 +267,16 @@ def app_bundles(write: _Writer, index: list[dict]) -> int:
             if not x and a.get("counterpart_id") and xray.get(a["counterpart_id"]):
                 x = {**xray[a["counterpart_id"]], "from_counterpart": True}
             a["xray"] = x
-            a["ads_count"] = ads.get(aid, 0)
+            both = [t for t in (ad_totals.get(aid), ad_totals.get(a.get("counterpart_id"))) if t]  # iOS and Android version
+            a["ads_count"], a["ads_views"] = sum(t["n"] for t in both), sum(t["views"] or 0 for t in both) or None
+            a["ad_check"] = ad_checks.get(a.get("developer_id")) if a["platform"] != "steam" else None
             a["lists"] = []
             a["provenance"] = _provenance(a)
             bundle[str(aid)] = {
                 "detail": a, "history": hist.get(aid, []), "ranks": ranks.get(aid, []), "more_ranks": more_ranks.get(aid, 0),
                 "timeline": {"events": events.get(aid, []), "versions": versions.get(aid, [])},
                 "reviews": {"items": reviews.get(aid, []), "distribution": dist.get(aid, [])},
+                "ads": ads.get(aid, []),  # the browser adds those of the game's version on the other store
             }
         write(f"app/{shard}.json", bundle)
         written += len(bundle)
@@ -434,14 +477,7 @@ def api_answers(write: _Writer) -> None:
             for k in ("out_dir", "log", "input_ref"):
                 rep.pop(k, None)
             write(f"xray/{r['id']}.json", rep)
-        ads, off, page = [], 0, None
-        while True:
-            page = get(f"/api/ads?limit=200&offset={off}")
-            ads += page["items"]
-            off += 200
-            if off >= page["total"]:
-                break
-        write("ads.json", {"total": len(ads), "items": ads, "coverage": page["coverage"], "blocked": page.get("blocked")})
+        write("ads.json", ad_library())
         h = get("/api/admin/health")
         for k in ("disk_free_gb", "disk_guard_gb"):
             h.pop(k, None)

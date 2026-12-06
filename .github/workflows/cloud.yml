@@ -5,7 +5,9 @@ name: cloud
 
 on:
   schedule:
-    - cron: "17 * * * *" # hourly; GitHub may start scheduled runs late or skip one when it is busy
+    # One update an hour. GitHub starts scheduled runs late or not at all when it is busy (the first two hourly ones never
+    # came on 2026-12-06), so there are three chances an hour: the first one that comes updates, the job "due" ends the rest.
+    - cron: "11,31,51 * * * *"
   workflow_dispatch:
     inputs:
       budget:
@@ -24,7 +26,35 @@ permissions:
   contents: write # the database dump is a release asset
 
 jobs:
+  due:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      go: ${{ steps.check.outputs.go }}
+    steps:
+      - name: Is an update due?
+        # Manual runs always go. A scheduled one goes when the last update and the last failed run are 45 minutes old.
+        id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          go=true
+          if [ "$GITHUB_EVENT_NAME" = schedule ]; then
+            saved=$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/db" --jq \
+              '.assets[] | select(.name == "aquascout.dump.enc") | (now - (.updated_at | fromdateiso8601)) / 60 | floor' || true)
+            failed=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/cloud.yml/runs?status=failure&per_page=1" --jq \
+              '.workflow_runs[] | (now - (.run_started_at | fromdateiso8601)) / 60 | floor' || true)
+            echo "Last update ${saved:-unknown} minutes ago, last failed run ${failed:-unknown} minutes ago."
+            if [ "${saved:-999}" -lt 45 ] || [ "${failed:-999}" -lt 45 ]; then go=false; fi
+          fi
+          echo "go=$go" | tee -a "$GITHUB_OUTPUT"
+
   run:
+    needs: due
+    if: needs.due.outputs.go == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 35
     env:
@@ -37,7 +67,7 @@ jobs:
       SCOUT_OPEN_ACCESS: "false"
       SCOUT_APPLE_ENRICH_PER_RUN: "6000"
       SCOUT_DB_POOL_MAX: "30"
-      SCOUT_CLOUD_EVERY_H: "1" # hours between runs, as in the cron above
+      SCOUT_CLOUD_EVERY_H: "1" # hours between updates, see the job "due"
     steps:
       - uses: actions/checkout@v4
 

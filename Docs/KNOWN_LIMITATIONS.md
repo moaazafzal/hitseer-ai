@@ -12,8 +12,9 @@ showing invented data.
 | No Google Play top charts | Play's chart data is only available through endpoints robots.txt disallows | Android movers ranked by exact daily install gains (from the second day of collection) |
 | No Google Play review texts | The review endpoints are robots-disallowed and the details page no longer embeds reviews (0 found across the first 252 Android games) | Rating, rating count and the 1-5 star histogram |
 | No Google Play search | robots.txt disallows `/store/search` | Discovery through category pages, the games home, related links, studio pages and iOS bundle ids; App Store live search in Track |
-| Playable ads | No network publishes playable ads; AdScope stores video and image creatives only | — |
-| AppLovin, Mintegral, Unity, ironSource, Moloco, TikTok ad libraries | Not public (TikTok's API is for approved researchers) | AdScope import, Meta Ad Library with a token |
+| Playable ads | Only Snapchat publishes them, with the ad they belong to | Playables of Snapchat ads (Ad Library → with a playable) |
+| Ads inside other games (AppLovin, Mintegral, Unity, ironSource, Moloco) | These networks publish no library | — |
+| Ads on Meta, TikTok, Google and the App Store | Programs need a token, an approved key or a cloud login, or are not allowed ([DATA_SOURCES.md](DATA_SOURCES.md#deliberately-not-used)) | Buttons on every game's Ads tab that open the search in these libraries; Meta ads with a token |
 | iOS X-Ray | App Store binaries are FairPlay-encrypted | Android X-Ray of the same game when it exists |
 | App Store preview videos for every game | The Lookup API does not return them; they come from product pages, which are fetched only for watched and top-50 charting games (90 pages per 45 minutes) | Preview videos for those games; Google Play (YouTube) and Steam promo videos |
 | Studio country for App Store-only studios | Apple publishes no seller address | Country from the Play address when the studio is on both stores, or set by hand |
@@ -51,10 +52,17 @@ showing invented data.
   short description mentions "his dog", so it carries the Animals theme); remove such tags by hand on the app page.
   Broad words are kept out of description rules: "conquer jelly" made Candy Crush a 4X strategy game until the rule
   was limited to war / 4X phrases (531 wrong strategy tags removed on 2026-12-05).
-- **Ad media links expire.** Meta, TikTok and Google sign their creative URLs for a few days. The AdScope captures
-  end on 2026-08-24, so none of their previews load any more: cards show the ad text, "media link expired <date>"
-  and a link to the ad on the network's public ad library (Meta and TikTok keep ads there for about a year). Fresh
-  creatives need a new AdScope run or the free Meta Ad Library token. HitSeer AI does not store media files.
+- **Live ads are Snapchat's, and only those shown in the EU or Turkey in the last 12 months.** Views cover these
+  countries only. A game without ads there may advertise elsewhere: its Ads tab says what was checked and when, and
+  links to the other libraries.
+- **Snapchat is searched by company name.** Ads paid by a company whose name is neither the studio's nor its
+  publisher's are missed, and so are studios whose names are too short or too general. With about 12,600 names the first
+  pass takes a few days of hourly runs; studios with new chart hits come first.
+- **Growth of an ad needs two checks,** normally three days apart. Until then a card shows the views so far.
+- **Older ad media links have expired.** Meta, TikTok and Google sign their creative URLs for a few days. The AdScope
+  captures end on 2026-08-24, so none of their previews load any more: cards show the ad text and a link to the ad on the
+  network's public ad library. The online version lists only those of tracked games (410 of 1,318; most others are
+  novel and shopping apps). Snapchat's links carried no expiry on 2026-12-06. HitSeer AI does not store media files.
 - **Upcoming games.** App Store pre-orders and Steam "coming soon" pages carry an announced date. They are listed
   under New Releases → Upcoming and never counted as releases; the date can still move.
 - **Movers with little history.** Until a chart has a capture old enough for the chosen window, Movers compares
@@ -71,7 +79,8 @@ Details in [CLOUD.md](CLOUD.md).
   from nowhere). Only market data is exported; private tables never are.
 - **About one update an hour**, each a 7-minute collection window (about 2.8 hours of collection a day, less than
   the Mac's worker ran); daily charts, new-app feeds and reviews spread their cycle over several runs. GitHub may
-  start scheduled runs late or skip some (on 2026-12-06 one run never started and one started 3.5 hours late).
+  start scheduled runs late or drop them (on 2026-12-06 three never started and one came 3.5 hours late), so there are
+  three start times an hour and the first one that comes updates the site. An hour can still be missed.
 - **GitHub's rules for a public repository.** Actions minutes are free, but only for work on this project (build,
   test, publish), so the workflow must stay a short hourly run, never a nonstop service. GitHub pauses the schedule
   after 60 days without activity; the workflow commits an empty change after 45 quiet days. Everything in the
@@ -84,7 +93,9 @@ Details in [CLOUD.md](CLOUD.md).
   history is the daily best rank of a game's top 3 charts over 30 days; reviews are the newest 100; Showcase covers
   the 1,500 best-ranked games; ties may sort differently.
 - **No X-Ray scans and no AdScope imports in the cloud.** Reports and ads collected on the Mac stay; new ones need
-  the full app.
+  the full app. Snapchat ads are collected in the cloud.
+- **The Ad Library lists a selection online:** per game the 12 most seen and the 12 fastest growing ads and every one
+  of the last 60 days; the game's Ads tab has its 60 most seen ones.
 
 ## Operations
 

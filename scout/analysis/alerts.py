@@ -142,12 +142,15 @@ def evaluate() -> dict:
             db.x("UPDATE alert_rules SET last_checked_at=now() WHERE id=%s", (rule["id"],))
         elif rule["kind"] == "new_ad":
             ids = _list_app_ids(p.get("list_id"))
-            rows = db.q("""SELECT c.*, a.title AS app_title, a.platform, a.store_id FROM ad_creatives c JOIN apps a ON a.id=c.app_id
-                           WHERE c.fetched_at > coalesce(%s, now() - interval '1 day') AND c.app_id = ANY(%s)""",
-                        (rule["last_checked_at"], ids or [0]))
+            # One alert per game, for creatives first found since the last check that also started recently: the first
+            # search of a studio finds a year of ads at once. Ads may be linked to the game's version on the other store.
+            rows = db.q("""SELECT a.id AS app_id, a.title, c.network, count(*) AS n FROM ad_creatives c JOIN apps a ON a.id=c.app_id
+                           WHERE c.found_at > coalesce(%s, now() - interval '1 day') AND (a.id = ANY(%s) OR a.counterpart_id = ANY(%s))
+                             AND coalesce(c.first_seen, current_date) >= current_date - 14
+                           GROUP BY a.id, a.title, c.network ORDER BY n DESC""", (rule["last_checked_at"], ids, ids))
             for r in rows:
-                _deliver(rule, rule["name"], f"New {r['network'] or ''} ad for {r['app_title']}", f"/ads?app_id={r['app_id']}",
-                         {"ad_id": r["id"], "app_id": r["app_id"]})
+                _deliver(rule, rule["name"], f"{r['n']} new {r['network'] or ''} ad{'s' if r['n'] > 1 else ''} for {r['title']}".replace("  ", " "),
+                         f"/ads?app_id={r['app_id']}&sort=newest", {"app_id": r["app_id"], "network": r["network"], "ads": r["n"]})
                 stats["alerts"] += 1
             db.x("UPDATE alert_rules SET last_checked_at=now() WHERE id=%s", (rule["id"],))
     return stats

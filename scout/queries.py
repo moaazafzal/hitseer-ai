@@ -184,7 +184,10 @@ def get_app(app_id: int) -> dict | None:
         # X-Ray reads Android builds; the iOS listing of the same game shows its counterpart's report, labelled.
         other = db.q1(xray_sql, (app["counterpart_id"],))
         app["xray"] = {**other, "from_counterpart": True} if other else None
-    app["ads_count"] = db.val("SELECT count(*) FROM ad_creatives WHERE app_id=%s", (app_id,))
+    ads = db.q1("SELECT count(*) AS n, sum(impressions)::bigint AS views FROM ad_creatives WHERE app_id = ANY(%s)",
+                ([app_id, app.get("counterpart_id")],))
+    app["ads_count"], app["ads_views"] = ads["n"], ads["views"]
+    app["ad_check"] = ad_checks([app["developer_id"]]).get(app["developer_id"]) if app.get("developer_id") and app["platform"] != "steam" else None
     app["lists"] = db.q("SELECT l.id, l.name, l.kind FROM list_items li JOIN lists l ON l.id=li.list_id WHERE li.app_id=%s", (app_id,))
     app["provenance"] = {
         "detail_fetched_at": app.get("detail_fetched_at"), "page_fetched_at": app.get("page_fetched_at"),
@@ -502,35 +505,89 @@ def pulse(days: int = 30) -> dict:
 
 
 # ---------------------------------------------------------------------------------- ads / xray
+AD_COLS = """c.id, c.source, c.network, c.advertiser, c.format, c.countries, c.platforms, c.first_seen, c.last_seen, c.status,
+  c.impressions, c.impressions_gain, c.gain_since, c.ads, c.playable_url, c.media_url, c.thumb_url, c.landing_url, c.view_url,
+  c.title, c.body, c.app_id, c.fetched_at"""
+AD_SORTS = {
+    "views": "c.impressions DESC NULLS LAST, c.last_seen DESC NULLS LAST, c.id DESC",
+    # views added per day: the time between two checks differs from studio to studio
+    "growth": "c.impressions_gain::float / greatest(1, (c.fetched_at AT TIME ZONE 'UTC')::date - c.gain_since) DESC NULLS LAST, "
+              "c.impressions DESC NULLS LAST, c.id DESC",
+    "newest": "c.first_seen DESC NULLS LAST, c.impressions DESC NULLS LAST, c.id DESC",
+}
+
+
 def ads(p: dict, limit: int = 60, offset: int = 0) -> dict:
+    """Ad creatives. app_id also finds the ads of the game's version on the other store."""
     w, a = ["true"], []
-    for key, col in (("app_id", "c.app_id"), ("network", "c.network"), ("format", "c.format"), ("source", "c.source")):
+    if p.get("app_id"):
+        w.append("c.app_id IN (SELECT unnest(ARRAY[id, counterpart_id]) FROM apps WHERE id = %s)")
+        a.append(int(p["app_id"]))
+    for key in ("network", "format", "source", "status"):
         if p.get(key):
-            w.append(f"{col} = %s")
-            a.append(int(p[key]) if key == "app_id" else p[key])
+            w.append(f"c.{key} = %s")
+            a.append(p[key])
     if q := (p.get("q") or "").strip():
-        w.append("(c.advertiser ILIKE %s OR c.title ILIKE %s OR c.body ILIKE %s)")
-        a += [f"%{q}%"] * 3
+        w.append("(c.advertiser ILIKE %s OR c.title ILIKE %s OR c.body ILIKE %s OR ap.title ILIKE %s)")
+        a += [f"%{q}%"] * 4
     if p.get("country"):
         w.append("%s = ANY(c.countries)")
         a.append(p["country"])
+    if p.get("days"):
+        w.append("c.first_seen >= current_date - %s::int")
+        a.append(int(p["days"]))
+    if p.get("playable") in (True, "true", "1"):
+        w.append("c.playable_url IS NOT NULL")
     if p.get("linked") in (True, "true", "1"):
         w.append("c.app_id IS NOT NULL")
-    where = " AND ".join(w)
-    total = db.val(f"SELECT count(*) FROM ad_creatives c WHERE {where}", a)
-    items = db.q(f"""SELECT c.id, c.source, c.network, c.advertiser, c.format, c.countries, c.platforms, c.first_seen, c.last_seen,
-                            c.media_url, c.thumb_url, c.landing_url, c.view_url, c.title, c.body, c.app_id, ap.title AS app_title,
-                            ap.platform AS app_platform, ap.store_id AS app_store_id, ap.icon_url AS app_icon
-                     FROM ad_creatives c LEFT JOIN apps ap ON ap.id=c.app_id WHERE {where}
-                     ORDER BY c.last_seen DESC NULLS LAST, c.id DESC LIMIT %s OFFSET %s""", [*a, min(int(limit), 200), int(offset)])
-    coverage = db.q("SELECT source, network, count(*) AS n, max(last_seen) AS newest FROM ad_creatives GROUP BY 1,2 ORDER BY 3 DESC")
+    source = "ad_creatives c LEFT JOIN apps ap ON ap.id = c.app_id WHERE " + " AND ".join(w)
+    total = db.val(f"SELECT count(*) FROM {source}", a)
+    items = db.q(f"""SELECT {AD_COLS}, ap.title AS app_title, ap.platform AS app_platform, ap.store_id AS app_store_id,
+                            ap.icon_url AS app_icon FROM {source}
+                     ORDER BY {AD_SORTS.get(p.get("sort") or "views", AD_SORTS["views"])} LIMIT %s OFFSET %s""",
+                 [*a, min(int(limit), 200), int(offset)])
     from .sources.ads import with_media_status
-    return {"total": total, "items": [with_media_status(x) for x in items], "coverage": coverage}
+    return {"total": total, "items": [with_media_status(x) for x in items], "coverage": ad_coverage()}
+
+
+def ad_coverage() -> list[dict]:
+    """Creatives per source and network; `linked`: those of tracked games."""
+    return db.q("""SELECT source, network, count(*) AS n, count(app_id) AS linked, count(DISTINCT app_id) AS games,
+                          max(last_seen) AS newest, max(fetched_at) AS checked_at FROM ad_creatives GROUP BY 1, 2 ORDER BY 3 DESC""")
+
+
+def publisher_ad_names() -> list[str]:
+    """Names under which the known publishers are searched in ad libraries."""
+    from .sources import snap
+    rows = db.q("SELECT name, account_names FROM publishers ORDER BY name")
+    return [t for p in rows for t in snap.search_terms(p["name"], *(p["account_names"] or []))]
+
+
+def ad_checks(developer_ids: list[int] | None = None) -> dict[int, dict]:
+    """What the search of Snapchat's Ads Gallery covers, per studio (None = all): the names searched for the studio and
+    its publisher, the time of the oldest search (None while a name waits for its first one), the ads these companies
+    have there and whether every one was read."""
+    from .sources import snap
+    studios = db.q("""SELECT d.id, d.name, d.extra->>'seller_name' AS legal, p.name AS publisher, p.account_names
+                      FROM developers d LEFT JOIN publishers p ON p.id = d.publisher_id
+                      WHERE %s::bigint[] IS NULL OR d.id = ANY(%s)""", (developer_ids, developer_ids))
+    known = publisher_ad_names()
+    names = {s["id"]: list({t.lower(): t for t in snap.search_terms(s["name"], s["legal"], covered_by=known)
+                            + snap.search_terms(s["publisher"], *(s["account_names"] or []))}.values()) for s in studios}
+    done = {r["term"]: r for r in db.q(
+        "SELECT term, checked_at, found, complete FROM ad_searches WHERE source=%s AND error IS NULL AND term = ANY(%s)",
+        (snap.SOURCE, list({t.lower() for terms in names.values() for t in terms})))}
+    out = {}
+    for dev_id, terms in names.items():
+        rows = [done.get(t.lower()) for t in terms]
+        out[dev_id] = {"names": terms, "checked_at": min(r["checked_at"] for r in rows) if rows and all(rows) else None,
+                       "found": sum(r["found"] for r in rows if r), "complete": all(r["complete"] for r in rows if r)}
+    return out
 
 
 def get_ad(ad_id: int) -> dict | None:
     from .sources.ads import with_media_status
-    ad = db.q1("""SELECT c.*, ap.title AS app_title, ap.platform AS app_platform, ap.store_id AS app_store_id
+    ad = db.q1("""SELECT c.*, ap.title AS app_title, ap.platform AS app_platform, ap.store_id AS app_store_id, ap.icon_url AS app_icon
                   FROM ad_creatives c LEFT JOIN apps ap ON ap.id=c.app_id WHERE c.id=%s""", (ad_id,))
     return with_media_status(ad) if ad else None
 

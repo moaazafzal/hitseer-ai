@@ -228,11 +228,18 @@ def list_categories() -> str:
 
 
 @mcp.tool(annotations=RO, structured_output=False)
-def search_ads(query: str = "", app: str = "", network: str = "", source: str = "", country: str = "",
-               linked_only: bool = False, limit: int = 30, offset: int = 0) -> str:
-    """Search ad creatives collected from permitted sources (Meta Ad Library API when a token is set, and the
-    team's AdScope captures). AppLovin, Mintegral, Unity and ironSource have no public creative library."""
-    p = _filters(q=query, network=network, source=source, country=country, linked=linked_only or None)
+def search_ads(query: str = "", app: str = "", network: str = "", source: str = "", country: str = "", sort: str = "views",
+               started_days: int = 0, active_only: bool = False, playable_only: bool = False, linked_only: bool = False,
+               limit: int = 30, offset: int = 0) -> str:
+    """Search ad creatives of tracked games. Live source: Snapchat's public Ads Gallery (source snap_api): one row per
+    video or picture with `impressions` (views in the EU and Turkey, summed over the `ads` that use it), first day,
+    countries by views, `playable_url`, and `impressions_gain` = views added since `gain_since` (proof that it is still
+    shown; status "active" only means not paused). Older captures: Meta, TikTok and Google ads of August 2026 (source
+    adscope), Meta Ad Library API when a token is set (meta_api). sort: views | growth | newest. AppLovin, Mintegral,
+    Unity and ironSource have no public creative library. A game without ads: see `ad_check` in get_app for what was
+    searched; no result there says nothing about other networks."""
+    p = _filters(q=query, network=network, source=source, country=country.upper(), linked=linked_only or None, sort=sort,
+                 days=started_days or None, status="active" if active_only else None, playable=playable_only or None)
     if app:
         p["app_id"] = _need_app(app)
     res = queries.ads(p, min(limit, 100), offset)
@@ -243,11 +250,13 @@ def search_ads(query: str = "", app: str = "", network: str = "", source: str = 
 
 @mcp.tool(annotations=RO, structured_output=False)
 def get_ad(ad_id: int) -> str:
-    """One ad creative with media links, dates, countries and the linked app."""
+    """One ad creative with media links, dates, the linked app and its details: the advertiser's own ad names (they often
+    name concept, length and campaign goal), headlines, call to action, views per country and per check."""
     ad = queries.get_ad(int(ad_id))
     if not ad:
         raise ValueError(f"ad {ad_id} not found")
-    ad.pop("raw", None)
+    ad["details"] = {k: v for k, v in (ad.pop("raw", None) or {}).items()
+                     if k in ("names", "headlines", "cta", "languages", "views", "seen", "story")}
     return _out(ad)
 
 
@@ -407,14 +416,16 @@ def data_coverage() -> str:
         "not_available": {
             "google_play_top_charts": "no permitted source (Play blocks the chart API in robots.txt); use install_movers",
             "ios_downloads_revenue": "Apple publishes none; never estimate them as facts",
-            "tiktok_ads": "no public API outside approved researchers",
+            "tiktok_ads": "TikTok's Commercial Content API needs an application that TikTok approves",
+            "google_ads": "the public BigQuery dataset of the Ads Transparency Center needs a Google Cloud login",
+            "meta_ads": "the official Ad Library API needs a free token with confirmed identity (SCOUT_META_ACCESS_TOKEN)",
             "applovin_mintegral_unity_ironsource_ads": "no public creative library",
         },
     })
 
 
 SQL_TABLES = ("apps, developers, publishers, app_snapshots, app_versions, app_events, chart_runs, reviews, tags, "
-              "app_tag_sources, publisher_evidence, app_ads_txt, xray_reports, xray_sdks, ad_creatives, ideas, "
+              "app_tag_sources, publisher_evidence, app_ads_txt, xray_reports, xray_sdks, ad_creatives, ad_searches, ideas, "
               "radar_days, opportunities, job_runs, source_health, discovery_queue")
 
 
@@ -425,8 +436,9 @@ def run_sql(sql: str, max_rows: int = 200) -> str:
     released_at, store_updated_at, installs_exact, rating_count, best_rank, developer_id, counterpart_id ...),
     developers, publishers, app_snapshots (app_id, day, installs_exact, rating_count, metrics jsonb), app_events
     (app_id, kind, occurred_at, old jsonb, new jsonb), chart_runs (platform, country, chart, category, captured_at,
-    app_ids bigint[] in rank order), reviews, publisher_evidence, xray_reports, xray_sdks, ad_creatives, ideas,
-    radar_days, opportunities, app_tag_sources, app_ads_txt, app_versions."""
+    app_ids bigint[] in rank order), reviews, publisher_evidence, xray_reports, xray_sdks, ad_creatives (app_id, source,
+    first_seen, status, impressions, impressions_gain, gain_since, ads, countries text[]), ad_searches, ideas, radar_days,
+    opportunities, app_tag_sources, app_ads_txt, app_versions."""
     import psycopg
     from psycopg.rows import dict_row
 

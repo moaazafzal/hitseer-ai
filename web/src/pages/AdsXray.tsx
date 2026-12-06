@@ -3,35 +3,26 @@ import { Link, useParams, useSearchParams } from "react-router-dom";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { api } from "../api";
 import { Badge, Button, Card, Empty, ErrorBox, Icon, Input, KV, Notice, Page, Pager, PlatformBadge, Select, Spinner, Tabs, ago, fmtDate, fmtDateTime, fmtInt, useApi } from "../components/ui";
+import { AdGrid, AdWindow, NETWORK, OtherLibraries, countryName } from "../components/Ads";
 import { useFilters } from "./Search";
 import { IS_LOCAL, STATIC } from "../brand";
 
 // ------------------------------------------------------------------------ Ad library
-const LIBRARY: Record<string, string> = { meta: "Meta Ad Library", tiktok: "TikTok Ad Library", google: "Google Ads Transparency" };
-const isVideoUrl = (u?: string) => !!u && /\.(mp4|webm|mov)(\?|$)/i.test(u);
+const SORTS: [string, string][] = [["views", "Most views"], ["growth", "Growing fastest"], ["newest", "Newest"]];
+const STARTED: [string, string][] = [["", "Any start date"], ["7", "Started in the last 7 days"], ["30", "Started in the last 30 days"], ["90", "Started in the last 90 days"]];
+// The countries of Snapchat's Ads Gallery: the EU and Turkey.
+const COUNTRIES = "AT BE BG CY CZ DE DK EE ES FI FR GR HR HU IE IT LT LU LV MT NL PL PT RO SE SI SK TR".split(" ")
+  .map((c) => [c, countryName(c)] as [string, string]).sort((a, b) => a[1].localeCompare(b[1]));
 
-function AdCard({ c, onOpen }: { c: any; onOpen: () => void }) {
-  const [broken, setBroken] = useState(false);
-  // media_expired comes from the signed CDN link itself; broken covers links without an expiry stamp
-  const dead = c.media_expired || broken;
+function Coverage({ rows }: { rows: any[] }) {
+  const count = (r: any) => fmtInt(STATIC ? r.linked : r.n); // the online version lists ads of tracked games only
+  const live = rows.filter((r) => r.source !== "adscope");
+  const old = rows.filter((r) => r.source === "adscope" && (r.linked || !STATIC));
+  const until = old.map((r) => String(r.newest || "")).sort().pop();
   return (
-    <div className="bg-surface border border-line rounded-xl overflow-hidden flex flex-col">
-      <button onClick={onOpen} className="bg-surface-2 aspect-[4/5] grid place-items-center overflow-hidden">
-        {!dead && c.thumb_url ? <img src={c.thumb_url} alt="" loading="lazy" referrerPolicy="no-referrer" onError={() => setBroken(true)} className="w-full h-full object-cover" />
-          : !dead && isVideoUrl(c.media_url) ? <video src={c.media_url} muted preload="metadata" onError={() => setBroken(true)} className="w-full h-full object-cover" />
-          : (
-            <span className="w-full h-full p-3 flex flex-col text-left">
-              <span className="text-[12px] whitespace-pre-line line-clamp-[10]">{c.body || c.title || "No ad text"}</span>
-              <span className="mt-auto pt-2 text-[11px] text-ink-2">{dead ? (c.media_expires_at ? `Media link expired ${fmtDate(c.media_expires_at)}` : "Media no longer available") : "No media"}</span>
-            </span>
-          )}
-      </button>
-      <div className="p-2.5 space-y-1 text-[12px]">
-        <div className="flex items-center justify-between gap-1"><Badge tone="accent">{c.network || c.source}</Badge><span className="text-ink-2">{c.format}</span></div>
-        {c.app_id ? <Link to={`/apps/${c.app_id}`} className="flex items-center gap-1.5 hover:text-accent"><Icon src={c.app_icon} size={18} rounded="rounded" /><span className="truncate">{c.app_title}</span></Link> : <div className="truncate">{c.advertiser || "Unknown advertiser"}</div>}
-        <div className="text-ink-2">{fmtDate(c.first_seen)} → {fmtDate(c.last_seen)}</div>
-        {c.view_url && <a className="link block truncate" href={c.view_url} target="_blank" rel="noreferrer noopener" title="The ad on its public ad-library page">View in {LIBRARY[c.network] || "the ad library"} ↗</a>}
-      </div>
+    <div className="text-[12px] text-ink-2">
+      {live.map((r) => `${NETWORK[r.network] || r.network}: ${count(r)} videos and pictures of ${fmtInt(r.games)} games, last checked ${fmtDateTime(r.checked_at)}`).join(" · ") || "No live source has been read yet"}
+      {old.length > 0 && <> · Earlier captures{until ? ` until ${fmtDate(until)}` : ""}: {old.map((r) => `${NETWORK[r.network] || r.network || "other"} ${count(r)}`).join(", ")}</>}
     </div>
   );
 }
@@ -40,62 +31,62 @@ export function Ads() {
   const f = useFilters({});
   const limit = 48;
   const offset = Number(f.get("offset") || 0);
-  const params = f.all();
+  const { ad, ...params } = f.all();
   const q = useApi<any>(`/api/ads?${new URLSearchParams({ ...params, limit: String(limit), offset: String(offset) })}`);
-  const [open, setOpen] = useState<number | null>(f.get("ad") ? Number(f.get("ad")) : null);
-  const one = useApi<any>(open ? `/api/ads/${open}` : null);
+  const game = useApi<any>(f.get("app_id") ? `/api/apps/${f.get("app_id")}` : null);
+  const nothing = q.data && q.data.total === 0 && f.get("q");
+  const named = useApi<any>(nothing ? `/api/apps?${new URLSearchParams({ q: f.get("q"), limit: "5" })}` : null); // games of that name: their Ads tab says what was checked
   const [text, setText] = useState(f.get("q"));
   const networks = Array.from(new Set<string>((q.data?.coverage || []).map((c: any) => c.network).filter(Boolean)));
-  const adscopeNewest = (q.data?.coverage || []).filter((c: any) => c.source === "adscope").map((c: any) => String(c.newest || "")).sort().pop();
-  const stale = adscopeNewest && Date.now() - new Date(adscopeNewest).getTime() > 14 * 86400_000 ? adscopeNewest : null;
+  const country = f.get("country");
+  const check = (key: string, label: string) => (
+    <label className="flex items-center gap-1 text-[13px] text-ink-2"><input type="checkbox" checked={f.get(key) === "true"} onChange={(e) => f.set({ [key]: e.target.checked ? "true" : null })} /> {label}</label>
+  );
   return (
-    <Page title="Ad Library" subtitle="Ad creatives from the official Meta Ad Library API (with your free token) and your AdScope captures. Every ad links to its public ad-library page.">
-      {stale && (
-        <Notice tone="warn">
-          AdScope captures end on {fmtDate(stale)}. Ad networks sign their media links for a few days only, so those previews no longer load: cards show the ad text and open the ad on its public ad-library page (Meta, TikTok, Google keep ads there for about a year). Fresh creatives: add the free Meta token in .env, or run AdScope again.
-        </Notice>
-      )}
-      {q.data?.blocked && (
-        <Notice tone="warn">
-          {q.data.blocked.meta && <div>Meta: {q.data.blocked.meta}</div>}
-          <div>TikTok: {q.data.blocked.tiktok}</div>
-          <div>AppLovin, Mintegral, Unity, ironSource: {q.data.blocked.applovin_mintegral_unity_ironsource}</div>
-        </Notice>
-      )}
+    <Page title="Ad Library" subtitle="The videos games advertise with, and how often each one was shown. Read from Snapchat's public Ads Gallery, which lists every ad of the last 12 months in the EU and Turkey with its views.">
       <Card>
         <div className="flex flex-wrap items-center gap-2 pt-3">
-          <form onSubmit={(e) => { e.preventDefault(); f.set({ q: text }); }} className="flex gap-1 max-w-full"><Input placeholder="Advertiser or ad text" value={text} onChange={(e) => setText(e.target.value)} className="w-60 min-w-0" /><Button type="submit">Search</Button></form>
-          <Select value={f.get("network")} onChange={(v) => f.set({ network: v })} options={[["", "All networks"], ...networks.map((n) => [n, n] as [string, string])]} />
-          <Select value={f.get("source")} onChange={(v) => f.set({ source: v })} options={[["", "All sources"], ["meta_api", "Meta Ad Library API"], ["adscope", "AdScope captures"]]} />
-          <Input placeholder="Country (DE…)" defaultValue={f.get("country")} onBlur={(e) => f.set({ country: e.target.value.trim().toUpperCase() })} className="w-28" />
-          <label className="flex items-center gap-1 text-[13px] text-ink-2"><input type="checkbox" checked={f.get("linked") === "true"} onChange={(e) => f.set({ linked: e.target.checked ? "true" : null })} /> linked to a tracked app</label>
+          <form onSubmit={(e) => { e.preventDefault(); f.set({ q: text.trim() }); }} className="flex gap-1 max-w-full"><Input placeholder="Game, studio or ad text" value={text} onChange={(e) => setText(e.target.value)} className="w-60 min-w-0" /><Button type="submit">Search</Button></form>
+          <Select title="Sort" value={f.get("sort") || "views"} onChange={(v) => f.set({ sort: v === "views" ? null : v })} options={SORTS} />
+          <Select title="Network" value={f.get("network")} onChange={(v) => f.set({ network: v })} options={[["", "All networks"], ...networks.map((n) => [n, NETWORK[n] || n] as [string, string])]} />
+          <Select title="First day of the ad" value={f.get("days")} onChange={(v) => f.set({ days: v })} options={STARTED} />
+          <Select title="Shown in" value={country} onChange={(v) => f.set({ country: v })} options={[["", "All countries"], ...(country && !COUNTRIES.some(([c]) => c === country) ? [[country, countryName(country)] as [string, string]] : []), ...COUNTRIES]} />
+          {check("playable", "with a playable")}
+          <label className="flex items-center gap-1 text-[13px] text-ink-2"><input type="checkbox" checked={f.get("status") === "active"} onChange={(e) => f.set({ status: e.target.checked ? "active" : null })} /> not stopped</label>
+          {!STATIC && check("linked", "linked to a tracked game")}
         </div>
+        {f.get("app_id") && (
+          <div className="mt-2 flex items-center gap-2 text-[13px]">Only ads of {game.data ? <Link className="link" to={`/apps/${game.data.id}?tab=ads`}>{game.data.title}</Link> : "one game"}<Button small onClick={() => f.set({ app_id: null })}>Show all games</Button></div>
+        )}
       </Card>
       {q.isLoading ? <Spinner /> : q.error ? <ErrorBox error={q.error} /> : (
         <>
-          <div className="text-[12px] text-ink-2">Coverage: {(q.data.coverage || []).map((c: any) => `${c.source}/${c.network || "?"} ${fmtInt(c.n)}`).join(" · ") || "none"}</div>
-          <Pager total={q.data.total} limit={limit} offset={offset} onChange={(o) => f.set({ offset: String(o) })} />
-          {q.data.items.length === 0 ? <Card><Empty title="No ads match" /></Card> : (
-            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6 gap-3">{q.data.items.map((c: any) => <AdCard key={c.id} c={c} onOpen={() => setOpen(c.id)} />)}</div>
+          <Coverage rows={q.data.coverage || []} />
+          {q.data.items.some((c: any) => c.media_expired) && (
+            <Notice>Cards without a picture are earlier captures: Meta, TikTok and Google sign their media links for a few days only. Open the card to see the ad on its public page.</Notice>
           )}
           <Pager total={q.data.total} limit={limit} offset={offset} onChange={(o) => f.set({ offset: String(o) })} />
+          {q.data.items.length > 0 ? <AdGrid items={q.data.items} /> : (
+            <Card>
+              <Empty title="No ads match" note="A game without ads here may still advertise on other networks.">
+                {named.data?.items?.length > 0 && (
+                  <div className="text-[13px] space-y-1.5">
+                    <div className="text-ink-2">What was checked for each game:</div>
+                    {named.data.items.map((a: any) => <Link key={a.id} to={`/apps/${a.id}?tab=ads`} className="flex items-center justify-center gap-2 hover:text-accent min-w-0"><Icon src={a.icon_url} size={22} rounded="rounded" /><span className="truncate">{a.title}</span><PlatformBadge p={a.platform} /></Link>)}
+                  </div>
+                )}
+              </Empty>
+            </Card>
+          )}
+          <Pager total={q.data.total} limit={limit} offset={offset} onChange={(o) => f.set({ offset: String(o) })} />
+          {STATIC && q.data.per_game && !f.get("app_id") && <div className="text-[12px] text-ink-2">The online version lists the {q.data.per_game} most seen and the {q.data.per_game} fastest growing ads of each game, and every one of the last {q.data.new_days} days. A game's Ads tab has more.</div>}
         </>
       )}
-      {open && (
-        <div className="fixed inset-0 z-50 bg-black/60 grid place-items-center p-4" onClick={() => setOpen(null)}>
-          <div className="bg-surface border border-line rounded-xl max-w-3xl w-full max-h-[90vh] overflow-auto p-4 space-y-3" onClick={(e) => e.stopPropagation()}>
-            {one.isLoading ? <Spinner /> : one.data && (
-              <>
-                <div className="flex justify-between"><b>{one.data.advertiser || one.data.app_title}</b><Button small kind="ghost" onClick={() => setOpen(null)}>✕</Button></div>
-                {one.data.media_url && !one.data.media_expired && (isVideoUrl(one.data.media_url) ? <video src={one.data.media_url} controls muted className="max-h-[60vh] mx-auto rounded" /> : <img src={one.data.media_url} alt="" referrerPolicy="no-referrer" className="max-h-[60vh] mx-auto rounded" />)}
-                {one.data.media_expired && <Notice>The media link expired at the source on {fmtDate(one.data.media_expires_at)}.{one.data.view_url ? " The ad itself is still on its public ad-library page:" : ""} {one.data.view_url && <a className="link" href={one.data.view_url} target="_blank" rel="noreferrer noopener">open in {LIBRARY[one.data.network] || "the ad library"} ↗</a>}</Notice>}
-                {one.data.body && <div className="text-[13px] whitespace-pre-line">{one.data.body}</div>}
-                <KV rows={[["Network", one.data.network], ["Source", one.data.source], ["Format", one.data.format], ["Countries", (one.data.countries || []).join(", ")], ["Platforms", (one.data.platforms || []).join(", ")], ["Running", `${fmtDate(one.data.first_seen)} → ${fmtDate(one.data.last_seen)}`], ["Ad library page", one.data.view_url && <a className="link break-all" href={one.data.view_url} target="_blank" rel="noreferrer noopener">{LIBRARY[one.data.network] || one.data.view_url} ↗</a>], ["Landing", one.data.landing_url && <a className="link break-all" href={one.data.landing_url} target="_blank" rel="noreferrer noopener">{one.data.landing_url}</a>], ["App", one.data.app_id && <Link className="link" to={`/apps/${one.data.app_id}`}>{one.data.app_title}</Link>]]} />
-              </>
-            )}
-          </div>
-        </div>
-      )}
+      <Card title={f.get("q") ? `Search “${f.get("q")}” in the other ad libraries` : "Other ad libraries"}>
+        {f.get("q") ? <OtherLibraries title={f.get("q")} studio={f.get("q")} />
+          : <div className="text-[13px] text-ink-2">Meta, TikTok, Google and Apple have public ad libraries too, but HitSeer may not read them by program. Search for a game above, or open its Ads tab, and you get buttons that run the same search there.</div>}
+      </Card>
+      {ad && <AdWindow id={Number(ad)} onClose={() => f.set({ ad: null, offset: f.get("offset") })} />}
     </Page>
   );
 }

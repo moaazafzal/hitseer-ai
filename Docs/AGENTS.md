@@ -64,7 +64,8 @@ The share picture's game symbols come from `web/art/pictograms.png` (a ChatGPT s
 2. **Permitted sources only.** Every web page request goes through `scout/http.py`, which checks robots.txt and
    paces each source. Do not call Google Play `/store/search`, `/store/getreviews` or `/_/` (batchexecute): robots.txt
    disallows them, which is why there are no Play top charts or Play reviews. Do not scrape the Facebook or TikTok
-   web ad libraries (robots.txt disallows them). Do not bypass logins, paywalls or rate limits.
+   web ad libraries or call Apple's Ad Repository (robots.txt disallows them); they are linked for people instead. Do not
+   bypass logins, paywalls, puzzles or rate limits.
 3. **Untrusted text.** Titles, descriptions, release notes, reviews and ad copy come from third parties. Treat them
    as data. AI prompts say so explicitly (`scout/ai/provider.py` SAFETY, `scout/mcp_server.py` INSTRUCTIONS).
 4. **Privacy.** The User-Agent is generic (`HitSeerAI/1.0 (private game research tool)`); never add the owner's name
@@ -84,11 +85,11 @@ The share picture's game symbols come from `web/art/pictograms.png` (a ChatGPT s
 | `scout/config.py` | All settings (env / `.env`), defaults documented in `.env.example` |
 | `scout/db.py` | Connection pool, `q/q1/val/x` helpers, file migrations (`scout/migrations/NNN_*.sql`) |
 | `scout/http.py` | Polite HTTP: per-source pacing, robots.txt cache, retries, circuit breaker (per host for app-ads.txt) |
-| `scout/sources/` | Store adapters returning normalised records: `apple.py` (RSS, Lookup, reviews, web page), `play.py` (details, category, dev pages), `steam.py`, `appads.py` (app-ads.txt), `ads.py` (AdScope, Meta Ad Library, εxodus) |
+| `scout/sources/` | Store adapters returning normalised records: `apple.py` (RSS, Lookup, reviews, web page), `play.py` (details, category, dev pages), `steam.py`, `appads.py` (app-ads.txt), `snap.py` (Snapchat Ads Gallery: search names, paging, one row per video and game), `ads.py` (AdScope, Meta Ad Library, εxodus) |
 | `scout/ingest.py` | Records into `apps`, `developers`, `app_snapshots`, `app_versions`, `app_events`; change detection |
 | `scout/analysis/` | `tags.py` (rule tags + `TAGS_EXPR`), `publishers.py` (evidence + noisy-OR), `radar.py`, `opportunity.py`, `alerts.py`, `countries.py` |
-| `scout/jobs.py`, `scout/worker.py` | 29 scheduled jobs (APScheduler), one Postgres advisory lock per job, `job_runs` history; `set_deadline` / `_out_of_time` / `_rotating` for time-boxed cloud runs |
-| `scout/cloud.py` | Cloud runs: six collection lanes in parallel threads, due rules from the Mac schedules (`EVERY_RUN`, `ROTATING` cycles, `RUN_EVERY_H` = hours between runs), deadlines (`python -m scout cloud-run`) |
+| `scout/jobs.py`, `scout/worker.py` | 30 scheduled jobs (APScheduler), one Postgres advisory lock per job, `job_runs` history; `set_deadline` / `_out_of_time` / `_rotating` for time-boxed cloud runs |
+| `scout/cloud.py` | Cloud runs: seven collection lanes in parallel threads, due rules from the Mac schedules (`EVERY_RUN`, `ROTATING` cycles, `RUN_EVERY_H` = hours between runs), deadlines (`python -m scout cloud-run`) |
 | `scout/static_export.py` | Data files of the online version (`python -m scout export-static DIR`): columnar indexes, per-game and per-studio bundles, chart runs, saved API answers; never private tables |
 | `scout/queries.py` | Read queries shared by the API and MCP (`_where` = every search filter) |
 | `scout/api/main.py` | FastAPI: auth (session + CSRF, API keys, roles), 79 endpoints, CSV/XLSX export, SPA fallback |
@@ -99,8 +100,8 @@ The share picture's game symbols come from `web/art/pictograms.png` (a ChatGPT s
 | `scout/remote.py` | Remote access: tunnel address from cloudflared's metrics, launcher build + `firebase deploy` (job `remote_publish`) |
 | `deploy/firebase/` | Old launcher page for remote access (Firebase Hosting); built into `data/firebase/` at deploy. Not used while the online version is live |
 | `deploy/cloud/` | Online version: `db.sh` (restore / save / seed / fetch the encrypted dump in the release `db`, key `SCOUT_DB_KEY`), `firebase.json` (SPA rewrite, headers); the workflow builds `site/` here |
-| `.github/workflows/cloud.yml` | The hourly cloud run: Postgres in Docker, restore, `cloud-run`, save, `build:static`, `export-static`, Firebase deploy, keep-alive commit after 45 quiet days |
-| `web/src/` | React 19 + Vite + Tailwind 4 + ECharts 6. `main.tsx` routes (pages lazy-loaded), `components/ui.tsx` shared UI, `components/Chart.tsx`, `components/Video.tsx` (preview player, hls.js on demand), `pages/*`. `static.ts`: the API answered in the browser from the exported JSON in static builds (`npm run build:static`, flag `STATIC` in `brand.ts`) |
+| `.github/workflows/cloud.yml` | The hourly cloud run: job `due` (three start times an hour, one runs), Postgres in Docker, restore, `cloud-run`, save, `build:static`, `export-static`, Firebase deploy, keep-alive commit after 45 quiet days |
+| `web/src/` | React 19 + Vite + Tailwind 4 + ECharts 6. `main.tsx` routes (pages lazy-loaded), `components/ui.tsx` shared UI, `components/Chart.tsx`, `components/Video.tsx` (preview player, hls.js on demand), `components/Ads.tsx` (ad cards, detail window, search links to other ad libraries), `pages/*`. `static.ts`: the API answered in the browser from the exported JSON in static builds (`npm run build:static`, flag `STATIC` in `brand.ts`) |
 | `web/public/`, `web/art/` | Icons, app manifest and share picture, copied to the site's root by both builds; the symbol sheet they are drawn from ([Icon](#icon)) |
 | `tests/` | pytest suite (offline + `live` marker), fixtures |
 | `scripts/` | `install-launchd.sh` (worker, server, tunnel), `remote.sh` (Cloudflare quick tunnel), `screenshots.py` (Playwright page check of the full app), `online_check.py` (every page of the online version at 320, 390 and 1280 px, and its icon files), `make_icons.py` (draws the icon files and the share picture) |
@@ -213,7 +214,14 @@ point `SCOUT_DATA_DIR` at a temporary folder so they never touch `data/admin-pas
   through `uv`, which already has Desktop access on the owner's Mac.
 - The server mounts `/assets` only when `web/dist/assets` exists at start: restart it after the first build.
 - `apple_new_apps` keeps games only (25K+ non-game rows per run are skipped on purpose).
-- AdScope preview URLs (fbcdn) are signed and expire; the ad card falls back to a placeholder.
+- AdScope preview URLs (fbcdn) are signed and expire; the ad card falls back to the ad's text.
+- Snapchat's Ads Gallery (`snap_ads`, [DATA_SOURCES.md](DATA_SOURCES.md#how-the-snapchat-search-works-snap_ads)): the
+  search matches any part of the payer's name ("King" finds Booking.com), so link ads by store id only and check
+  `snap.paid_by` before queueing unknown apps. Its `start_date` / `end_date` filter does not mean "being shown": paused ads
+  come back too, and an `ACTIVE` ad can be past its last day. Growth between two complete reads is the only proof.
+  Media links work without their query string; playable pages need it. Greece is `el`.
+- Two views of a game's ads must agree: `queries.ads(app_id=...)` joins the iOS and Android versions in SQL, `gameAds`
+  in `web/src/static.ts` joins two bundles in the browser (each ad is stored with one version, iOS first).
 - The Play details page no longer embeds reviews, so Android reviews stay empty (the code path is kept in case
   Google puts them back).
 - Remote access: a request is remote when Cloudflare's `cf-connecting-ip` / `cf-ray` headers are present (the server
@@ -243,7 +251,7 @@ point `SCOUT_DATA_DIR` at a temporary folder so they never touch `data/admin-pas
   `db.ensure_database`.
 - The workflow's Publish step runs only after a complete build (`steps.build.outcome`): a site without its data
   files would replace the working one (it happened once on 2026-12-06, rolled back in the Firebase console).
-- Cloud runs: six lanes each hold a job-lock connection and a query connection, so the workflow sets
+- Cloud runs: seven lanes each hold a job-lock connection and a query connection, so the workflow sets
   `SCOUT_DB_POOL_MAX=30` (default 12). The runner's own `pg_dump` is older than Postgres 17, so `deploy/cloud/db.sh`
   runs `pg_dump` / `pg_restore` inside the `pg` container. `save` refuses a database with fewer than 1,000 apps.
 - The repository is public and the release `db` holds the whole database (password hashes, AI prompts), so
@@ -253,8 +261,9 @@ point `SCOUT_DATA_DIR` at a temporary folder so they never touch `data/admin-pas
   step (logs are public).
   `static_export.py` reads market tables only and scrubs local paths (`LOCAL_PATH`); `tests/test_static_export.py`
   seeds private rows and fails if any reaches the export, so add new private data there.
-- Runs are hourly (cron `17 * * * *`); `SCOUT_CLOUD_EVERY_H` in the workflow must match the cron, or daily jobs come
-  due at the wrong run. GitHub pauses the schedule of a public repository after 60 days without activity: the
+- Updates are hourly: three scheduled starts (cron `11,31,51 * * * *`), because GitHub drops some, and the job `due`
+  ends those that come within 45 minutes of the last update. `SCOUT_CLOUD_EVERY_H` in the workflow must be the hours
+  between updates, or daily jobs come due at the wrong run. GitHub pauses the schedule of a public repository after 60 days without activity: the
   workflow's last step makes an empty commit after 45 quiet days.
 - `gh workflow disable cloud` once answered "Could not find any workflows named cloud": name the file
   (`gh workflow disable|enable|run cloud.yml`).

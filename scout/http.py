@@ -42,6 +42,7 @@ SOURCES: dict[str, Source] = {
         Source("steamspy", 1.2, robots=True),
         Source("app_ads_txt", 0.5, robots=True, retries=1, timeout=15.0, per_host=True),
         Source("meta_api", 1.5),
+        Source("snap_api", 1.5),                   # Ads Gallery API, open to third parties; no limit documented
         Source("exodus", 1.0),
         Source("generic", 1.0, robots=True, per_host=True),
     ]
@@ -128,7 +129,9 @@ def _report(source: str, ok: bool, error: str | None = None, robots: bool = Fals
 
 
 def fetch(url: str, source: str = "generic", *, params: dict | None = None, headers: dict | None = None,
-          method: str = "GET", data: dict | None = None, allow_404: bool = False) -> httpx.Response:
+          method: str = "GET", data: dict | None = None, json: dict | None = None,
+          allow_404: bool = False) -> httpx.Response:
+    """One polite request. `data` is sent as a form, `json` as a JSON body."""
     spec = SOURCES[source]
     key = f"{source}:{urlsplit(url).netloc}" if spec.per_host else source
     if _open_until.get(key, 0) > time.time():
@@ -141,7 +144,7 @@ def fetch(url: str, source: str = "generic", *, params: dict | None = None, head
     for attempt in range(spec.retries + 1):
         _pace(spec)
         try:
-            r = client().request(method, url, params=params, headers=headers, data=data, timeout=spec.timeout)
+            r = client().request(method, url, params=params, headers=headers, data=data, json=json, timeout=spec.timeout)
         except httpx.HTTPError as e:
             last_exc = e
             time.sleep(min(60, 2 ** (attempt + 1)))

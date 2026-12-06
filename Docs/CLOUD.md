@@ -11,9 +11,9 @@ the release `db`, whose database dumps are therefore encrypted ([Privacy](#priva
 the code is not open source: all rights stay with the owner.
 
 ```
-GitHub Actions, workflow .github/workflows/cloud.yml, every hour at :17 UTC (+ manual runs)
+GitHub Actions, workflow .github/workflows/cloud.yml, about once an hour (+ manual runs)
   1. Postgres 17 in Docker  <-  decrypt  <-  release "db": aquascout.dump.enc (pg_dump of the whole database)
-  2. python -m scout cloud-run --budget 7 --analyze 2    collect in 6 parallel lanes, then analyse
+  2. python -m scout cloud-run --budget 7 --analyze 2    collect in 7 parallel lanes, then analyse
   3. pg_dump  ->  encrypt (secret DB_KEY)  ->  release "db" (newest dump + the one before)
   4. npm run build:static + python -m scout export-static    -> deploy/cloud/site (web app + /data/*.json)
   5. FirebaseExtended/action-hosting-deploy  ->  Firebase Hosting, project hitseer-ai (Spark plan, static files)
@@ -46,29 +46,33 @@ The browser does the work the server does in the full app, from exported JSON, s
 - **Rank history** on a game page: the best rank per day of its three main charts over 30 days (the full app plots
   every capture of every chart). Install and rating history: 365 days. Reviews: the newest 100 plus the histogram.
 - **Showcase:** the 1,500 best-ranked games with screenshots.
+- **Ads:** the Ad Library lists ads of tracked games only, per game the 12 most seen, the 12 fastest growing and every
+  one of the last 60 days; a game's Ads tab has its 60 most seen ones. The totals count all of them.
 - **Ties** (equal rank, rating or title) may sort in another order.
 - **Freshness:** data is as old as the last run, normally under an hour plus GitHub's start delay.
 
 ## Schedule, budget and what runs
 
-- **When:** cron `17 * * * *` (every hour at :17 UTC). GitHub starts scheduled runs late under load and skips some:
-  on 2026-12-06, still six-hourly, the 06:17 run never started, the 12:17 run started at 15:45 and the 18:17 run had
-  not started half an hour later (the workflow was then paused for the switch to hourly runs). The next run catches
-  up. `SCOUT_CLOUD_EVERY_H` in the workflow must match the cron (hours between runs).
-- **How long:** collection 7 minutes in six lanes at once, then up to 2 minutes of analysis; with restore, save,
+- **When:** one update an hour from three start times (cron `11,31,51 * * * *`). GitHub starts scheduled runs late
+  under load and drops some: on 2026-12-06 the 06:17 run never came, the 12:17 run came at 15:45, and after the switch
+  to one start an hour the first two (20:17 and 21:17) never came. The job `due` therefore checks each scheduled start:
+  it goes on only when the last saved database and the last failed run are at least 45 minutes old, otherwise the run
+  ends after a few seconds. Manual runs always go. `SCOUT_CLOUD_EVERY_H` in the workflow is the hours between updates.
+- **How long:** collection 7 minutes in seven lanes at once, then up to 2 minutes of analysis; with restore, save,
   build and deploy the first full run took 9 minutes (2026-12-06; restore 20 s, save 10 s, build and export 25 s,
   deploy 40 s). `timeout-minutes: 35`. Runs never overlap (`concurrency: cloud`).
 - **Lanes** (`scout/cloud.py`), one thread each, so the polite pacing of different sources overlaps instead of adding
   up: `apple_rss` (charts, new apps, reviews), `apple_api` (Lookup enrichment, discovery, studio watch, cross-store
-  links), `apple_web` (product pages), `play`, `steam`, `web` (app-ads.txt, εxodus). Inside a lane the due jobs share
-  the lane's remaining time. When they finish early, the lane's queue jobs (`REPEAT`: `apple_enrich`,
-  `apple_discovery`, `apple_pages`, `play_refresh`, `play_discovery`) run again, at most once a minute, until the
+  links), `apple_web` (product pages), `play`, `steam`, `web` (app-ads.txt, εxodus), `snapchat` (ad gallery, about 280
+  requests a run; a studio whose ads do not fit goes on in the next run). Inside a lane the due jobs share the lane's
+  remaining time. When they finish early, the lane's queue jobs (`REPEAT`: `apple_enrich`,
+  `apple_discovery`, `apple_pages`, `play_refresh`, `play_discovery`, `snap_ads`) run again, at most once a minute, until the
   lane's time is up: in the first run `apple_new_apps` found 3,622 new games while `apple_enrich` had already found
   its queue empty, so they would have waited for the next run for their details. A queue job that fails is not
   repeated in the same run.
 - **Which jobs are due** (`cloud.is_due`):
   - `EVERY_RUN`: the hourly US chart and the queue jobs (App Store enrichment, discovery and pages; Play refresh and
-    discovery) get time in every run.
+    discovery; Snapchat ads) get time in every run.
   - `ROTATING`: jobs that walk a list (App Store charts per country and genre, new-app feeds of every storefront,
     reviews) run in every run while their cycle is open, until each item was done once. The next cycle starts
     when the job's period has passed since the last cycle began (kv `cycle:<job>`), so the daily charts are
@@ -94,7 +98,7 @@ The browser does the work the server does in the full app, from exported JSON, s
 | `backup` | The workflow saves the database itself and keeps the dump before |
 
 - **Settings in the workflow:** `SCOUT_APPLE_ENRICH_PER_RUN=6000` (Lookups per enrichment run, 150 apps each, still
-  paced at 15 calls a minute), `SCOUT_DB_POOL_MAX=30` (six lanes hold a lock connection and a query connection
+  paced at 15 calls a minute), `SCOUT_DB_POOL_MAX=30` (seven lanes hold a lock connection and a query connection
   each), `SCOUT_CLOUD_EVERY_H=1`, AI off, remote access and open access off. `SCOUT_DB_KEY` (from the secret
   `DB_KEY`) is given only to the restore and save steps, not to the installs, builds or the collector.
 
@@ -106,7 +110,8 @@ The browser does the work the server does in the full app, from exported JSON, s
   (cron `17 0,6,12,18 * * *` and `SCOUT_CLOUD_EVERY_H: "6"`), about 1,250 minutes a month.
 - **GitHub's terms:** Actions may be used to build, test and publish the repository's own project, not as a general
   compute service. This workflow runs the project's own code and publishes its website; keep it that way (one run
-  of about 10 minutes an hour, nothing that runs nonstop, nothing unrelated to HitSeer AI).
+  of about 10 minutes an hour plus two checks of a few seconds, nothing that runs nonstop, nothing unrelated to HitSeer
+  AI).
 - **60 days without activity:** GitHub pauses the schedule of a public repository when nothing happened in it for
   60 days. The workflow's last step makes an empty commit when nothing was pushed for 45 days. If the schedule was
   paused anyway: Actions → cloud → Enable workflow, or `gh workflow enable cloud.yml`.
@@ -185,8 +190,8 @@ Use the file name `cloud.yml`: `gh workflow disable cloud` once answered "Could 
   and the next run restores the previous one. `restore` also falls back by itself when a dump does not decrypt or
   does not load.
 - **Website rollback:** Firebase console → Hosting → release history → Rollback.
-- **Change schedule or budget:** edit the cron line (and `SCOUT_CLOUD_EVERY_H` with it) or `--budget` in
-  `.github/workflows/cloud.yml`. A run must end well within the hour (now about 10 minutes).
+- **Change schedule or budget:** edit the cron line, the 45 minutes in the job `due` and `SCOUT_CLOUD_EVERY_H` together,
+  or `--budget`, in `.github/workflows/cloud.yml`. A run must end well within the hour (now about 10 minutes).
 
 ## Running the full app on a Mac again
 
@@ -205,7 +210,7 @@ deploys the old tunnel launcher to the same Firebase project, over the website.
 
 | Path | What |
 | --- | --- |
-| `.github/workflows/cloud.yml` | The run: Postgres, restore, collect, save, build, export, deploy, keep-alive commit |
+| `.github/workflows/cloud.yml` | Job `due` (is an update due?), then the run: Postgres, restore, collect, save, build, export, deploy, keep-alive commit |
 | `deploy/cloud/db.sh` | `restore`, `save`, `seed`, `fetch` against the release `db`, encrypting and decrypting with `SCOUT_DB_KEY` (uploads first, renames after, so a failed upload loses nothing) |
 | `deploy/cloud/firebase.json` | Hosting: SPA rewrite, `no-cache`, security headers, `noindex` |
 | `scout/cloud.py` | Lanes, due rules (`EVERY_RUN`, `ROTATING`, `RUN_EVERY_H`), the time-boxed run (`python -m scout cloud-run [--plan]`) |
@@ -220,7 +225,7 @@ deploys the old tunnel launcher to the same Firebase project, over the website.
 | --- | --- |
 | `meta.json` | Export time, last collection, counts, shard sizes |
 | `apps.json`, `devs.json` | Columnar indexes of every game (`INDEX_FIELDS`: search fields, metrics, 7-day install gain, SDKs, engine) and studio |
-| `app/<id // 64>.json` | Per game: detail, 365-day history, daily rank history (top 3 charts, 30 days), timeline, reviews |
+| `app/<id // 64>.json` | Per game: detail, 365-day history, daily rank history (top 3 charts, 30 days), timeline, reviews, its 60 most seen ads with their details |
 | `dev/<id // 512>.json` | Per studio: detail, publisher evidence, transfers, app-ads.txt domain |
 | `charts/<platform>.<country>.<chart>.<genre>.json` | Latest capture, the one about a day earlier, and the captures for the mover windows, as app id lists |
 | `events.json`, `installs/<days>.json`, `showcase.json`, `ads.json`, `xray.json`, `xray/<id>.json` | Feeds, install gains, gallery, ad library, X-Ray reports |

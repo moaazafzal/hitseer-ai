@@ -9,7 +9,7 @@ from . import config
 
 
 def _checks():
-    from .sources import ads, appads, apple, play, steam
+    from .sources import ads, appads, apple, play, snap, steam
 
     yield "App Store charts (legacy RSS)", lambda: f"{len(apple.rss('us', 'top_grossing', '6014', 10))} rows"
     yield "App Store new apps (legacy RSS)", lambda: f"{len(apple.rss('us', 'new_free', '6014', 100))} rows"
@@ -22,6 +22,7 @@ def _checks():
     yield "Steam most played", lambda: f"{len(steam.most_played())} ranks"
     yield "SteamSpy", lambda: steam.steamspy("730")["owners"]
     yield "app-ads.txt", lambda: f"{len(appads.fetch_domain('voodoo.io')['lines'])} lines (voodoo.io)"
+    yield "Snapchat Ads Gallery", lambda: f"{len(next(snap.pages('Supercell'))[0])} ads on the first page"
     yield "AdScope database", lambda: f"{len(ads.adscope_ads(5))} rows readable" if ads.adscope_ads(5) else (_ for _ in ()).throw(RuntimeError("not reachable or empty"))
     yield "Meta Ad Library API", lambda: f"{len(ads.meta_search('puzzle', limit=5))} ads" if config.META_ACCESS_TOKEN else (_ for _ in ()).throw(RuntimeError("blocked: SCOUT_META_ACCESS_TOKEN not set"))
     yield "Exodus API", lambda: ("ok" if ads.exodus_report("com.dreamgames.royalmatch") is not None else "no report") if config.EXODUS_TOKEN else (_ for _ in ()).throw(RuntimeError("optional: SCOUT_EXODUS_TOKEN not set"))

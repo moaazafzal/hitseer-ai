@@ -18,6 +18,7 @@ last error, requests today, robots blocks) is on the Data health page.
 | `steam_api` | Most played; weekly top 100 sellers (games only); full catalog (incremental) | `api.steampowered.com/ISteamChartsService/GetMostPlayedGames`, `IStoreTopSellersService/GetWeeklyTopSellers`, `IStoreService/GetAppList` | 1 / s | catalog needs `SCOUT_STEAM_API_KEY` | steam_daily, steam_catalog |
 | `steamspy` | Owner ranges, CCU, playtime (estimates, labelled as such) | `steamspy.com/api.php` | 1 / 1.2 s, robots | none | steam_daily |
 | `app_ads_txt` | Developers' app-ads.txt files (IAB standard, public by design) for publisher detection | `https://{domain}/app-ads.txt` | 1 / 0.5 s overall, robots, per-host breaker | none | app_ads_txt (500 domains a day) |
+| `snap_api` | Snapchat Ads Gallery: every ad shown on Snapchat in the EU and Turkey in the last 12 months, with who paid, first day, views per country, video or picture, playable, and the App Store id and Play package it advertises | `POST adsapi.snapchat.com/v1/ads_library/ads/search` ([documented](https://developers.snap.com/marketing-api/Ads-Gallery-Api/using-the-api) as open to third parties without a token; kept because of the EU Digital Services Act) | 1 request / 1.5 s (no limit documented) | none | snap_ads |
 | `meta_api` | Meta Ad Library API: ads delivered in the EU/UK for watched games | `graph.facebook.com/{v}/ads_archive` | 1 / 1.5 s | `SCOUT_META_ACCESS_TOKEN` (free; identity confirmation) | ads_import |
 | `exodus` | εxodus Privacy tracker reports for Play packages, tracker catalogue | `reports.exodus-privacy.eu.org/api/search/{pkg}/details`, `/api/trackers` | 1 / s | `SCOUT_EXODUS_TOKEN` (free account) | exodus_trackers (150 a day) |
 | AdScope DB | The studio's own ad collector (Aqua-Games/ads-scraper), read-only import with its provenance | local Postgres `adscope` | — | local | ads_import |
@@ -32,11 +33,17 @@ last error, requests today, robots blocks) is on the Data health page.
 | --- | --- |
 | Google Play search (`/store/search`), reviews (`/store/getreviews`), the `/_/` batchexecute RPC used by scraper libraries for search, reviews, top charts and similar lists | Disallowed by play.google.com/robots.txt; Google's terms forbid automated access against robots.txt. Consequence: no Play top charts, no Play review texts, no Play search. Android momentum is measured with exact install gains instead. A live test checks that `/store/search` is still disallowed |
 | facebook.com/ads/library web pages | Disallowed by robots.txt; the official Ad Library API is used instead (token) |
-| TikTok Creative Center / ad library | Disallowed for automation; the research API is for approved researchers only |
+| TikTok ad library and Creative Center | Disallowed for automation by robots.txt. The official way is TikTok's [Commercial Content API](https://developers.tiktok.com/products/commercial-content-api) (ads shown in the EU): free, but the owner would have to apply for a key |
+| Google Ads Transparency Center | The official copy for programs is the public BigQuery dataset `google_ads_transparency_center`, which needs a Google Cloud login; possible later with the owner's yes |
+| Apple Ad Repository (App Store ads in the EU) | Apple documents an API, but robots.txt on its host disallows everything |
 | AppLovin, Mintegral, Unity Ads, ironSource, Moloco creative libraries | Not public |
 | Paid market data (Sensor Tower, data.ai, AppMagic, AppBird itself) | Costs money; bulk-copying another service's data is not allowed |
 | iOS app binaries | FairPlay-encrypted; decrypting needs a jailbroken device and breaks Apple's terms |
 | Download / revenue estimate models | Would be invented numbers |
+
+The libraries of Meta, TikTok, Google and Apple are still one click away: the Ads tab of every game and the Ad Library
+have buttons that open their search pages for a person, filled in where the library allows it (`OtherLibraries` in
+`web/src/components/Ads.tsx`).
 
 ## Collection schedule (worker)
 
@@ -59,6 +66,7 @@ last error, requests today, robots blocks) is on the Data health page.
 | steam_catalog | Sun 10:00 | only with `SCOUT_STEAM_API_KEY` |
 | app_ads_txt | 11:00 | 500 developer domains a day, each re-checked after 14 days |
 | publishers | 11:45 | evidence + links |
+| snap_ads | every 60 min | Snapchat Ads Gallery, up to 250 studio names per run, see below |
 | ads_import | every 6 h | AdScope + Meta (token) |
 | exodus_trackers | 12:30 | only with `SCOUT_EXODUS_TOKEN` |
 | tag_refresh | 02:30 | re-applies rule tags |
@@ -77,11 +85,29 @@ with `--no-catch-up`. Interval jobs keep their rhythm across restarts: the first
 the last run (or shortly after start-up when that time has passed), so a restart does not delay the hourly or
 six-hourly jobs by a whole interval. The worker log lists these times (`interval jobs resume: ...`).
 
+### How the Snapchat search works (`snap_ads`)
+
+- The gallery can only be searched by the name of the company that pays, and it matches any part of the name. Names come
+  from studio accounts, their legal names and the publishers' account names without legal forms (`snap.search_terms`:
+  "Dream Games, Ltd." becomes "Dream Games"); too short or too general ones are left out. About 12,600 names.
+- Order: publishers and marked studios, then by turns a studio with a new game in a top 20 (best rank first) and the
+  biggest studios. A name is searched again after 3 days when it had ads of tracked games, after 14 days when it had
+  none, after a day when it advertised apps we did not know (`SNAP_AGAIN`); unknown apps go into the discovery queue.
+- Ads are linked to games by App Store id and Play package, never by name. The same video often runs in many ads, so
+  `ad_creatives` has one row per video and game: views are summed, `ads` counts them.
+- A name is read to its last page (10 ads each, at most 400 pages, 20 for names of up to 5 letters). When the time is
+  up, the read waits in `kv` (`snap_read`) and the next run goes on with its next page.
+- The gallery does not say whether an ad is being shown: `ACTIVE` only means not paused. So every complete read keeps the
+  day's views (`raw.seen`), and more views than at the check before are the proof (`impressions_gain`, `gain_since`).
+- `ad_searches` keeps when each name was searched and what came back, so a game without ads can say what was checked.
+- An ad that names both store listings, or one company advertising both under the same title, also joins a game's iOS
+  and Android pages when their ids do not match.
+
 ## Provenance
 
 - Each change event stores its `source` (for example `itunes_lookup`, `play_details`) and time.
 - App Store records carry the storefront they came from (`apps.extra.market`); titles and prices are compared only
   within one storefront.
-- Ad creatives keep `source` (`adscope`, `meta`) and the original id; X-Ray reports keep the input and the extractor
+- Ad creatives keep `source` (`snap_api`, `adscope`, `meta_api`) and the original id; X-Ray reports keep the input and the extractor
   log; εxodus reports link to the public report.
 - Tags keep their source (`rule`, `store`, `ai`, `manual`), publisher links keep every evidence row with its weight.

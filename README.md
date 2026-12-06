@@ -27,7 +27,7 @@ the `aquascout` database are unchanged, see [Docs/AGENTS.md](Docs/AGENTS.md#name
 | Apps | One page per game: metrics, screenshots and App Store preview videos, rating histogram, install and rank history charts, version and change timeline, reviews, similar games, ads, X-Ray, AI art-style brief, tag editing, watchlists |
 | Studios | Studio explorer and pages, publisher hub (30 seeded hybrid/hyper-casual publishers, add more), hidden-publisher detection with the evidence shown, ownership transfers |
 | Market | Market Pulse (release volume, mechanic trends), Game Opportunity Engine, tags and genres, Steam explorer (weekly top 100 sellers, new, most played, SteamSpy owner ranges) |
-| Ads and tech | Ad library (AdScope import; Meta Ad Library with a token; every ad links to its public ad-library page), X-Ray of Android builds (on request, and automatically for the 10 biggest games without one every 6 h) (engine, Unity version, scripting backend, SDKs by category, ad account keys, permissions) and Game DNA, plus εxodus tracker lists with a token |
+| Ads and tech | Ad library: the videos and playables games run on Snapchat, live from its public Ads Gallery, with views per country and growth between checks; one-click searches for every game in the Meta, TikTok, Google and Apple libraries; Meta ads with a token; older AdScope captures. X-Ray of Android builds (on request, and automatically for the 10 biggest games without one every 6 h) (engine, Unity version, scripting backend, SDKs by category, ad account keys, permissions) and Game DNA, plus εxodus tracker lists with a token |
 | AI | Playground (questions answered from the database through the MCP tools), Idea Lab (original concepts grounded in collected evidence), GDD generator, art-style analysis, AI tagging, Radar digest. Runs on the local Claude Code CLI (your subscription) or Ollama; no paid API |
 | Workspace | Watchlists, bookmarks, collections, saved searches, alerts (in-app, macOS notification, webhook), API keys, users with roles |
 | Admin | Data health (every job and source, last run, errors), settings overview, run any job now |
@@ -58,7 +58,7 @@ and change it under Settings. Set `SCOUT_ADMIN_PASSWORD` before the first `init`
 ## Run (full app on a Mac)
 
 The online version needs none of this. To run the full app, first pause the cloud runs and load their database
-([CLOUD.md](Docs/CLOUD.md#running-the-full-app-on-a-mac-again)). Two processes: the worker (scheduler, 29 jobs) and
+([CLOUD.md](Docs/CLOUD.md#running-the-full-app-on-a-mac-again)). Two processes: the worker (scheduler, 30 jobs) and
 the web server.
 
 ```bash
@@ -78,7 +78,7 @@ The server mounts `web/dist/assets` at start, so restart it after the first `npm
 ## Online version (no Mac needed)
 
 <https://hitseer-ai.web.app> needs nothing on the Mac. A GitHub Actions workflow (`.github/workflows/cloud.yml`)
-runs every hour at :17 UTC: it restores the database from the release `db` (an encrypted dump), collects for 7
+runs about once an hour (three start times, because GitHub drops some): it restores the database from the release `db` (an encrypted dump), collects for 7
 minutes, analyses, saves the database encrypted and publishes the web app with the data as static files to Firebase
 Hosting (free Spark plan). Daily charts, new-app feeds and reviews still run once (or twice) a day: their cycle
 spans as many hourly runs as it needs. Everything to read works online: dashboards, feeds, charts, movers, search
@@ -153,7 +153,7 @@ Add them to `.env`, then restart the worker and the server.
 ## Tests
 
 ```bash
-.venv/bin/python -m pytest                 # 170 offline tests; uses the aquascout_test database (dropped + recreated)
+.venv/bin/python -m pytest                 # 210 offline tests; uses the aquascout_test database (dropped + recreated)
 .venv/bin/python -m pytest -m live         # 5 live checks: one polite request per store
 .venv/bin/python scripts/screenshots.py OUT_DIR [--dark] [--pages /,/radar]   # every page, console + API errors
 .venv/bin/python scripts/online_check.py web/dist-static DATA_DIR             # every page of the online version
@@ -165,7 +165,7 @@ See [Docs/TEST_MATRIX.md](Docs/TEST_MATRIX.md).
 
 ```
 scout/              Python package
-  sources/          store adapters (apple, play, steam, appads, ads)
+  sources/          store and ad library adapters (apple, play, steam, appads, snap, ads)
   analysis/         tags, publishers, radar, opportunity engine, alerts, countries
   ai/               AI provider (Claude Code CLI / Ollama) and tasks (ask, ideas, GDD, art style, tagging, digest)
   api/main.py       FastAPI app (REST + SPA)
@@ -182,7 +182,7 @@ tests/              pytest suite and fixtures
 scripts/            launchd installer, remote access (tunnel), screenshot and online-version checkers
 deploy/cloud/       online version: database dump script, Firebase Hosting config (site built by the workflow)
 deploy/firebase/    old launcher page for remote access (Firebase Hosting)
-.github/workflows/  cloud.yml: the four-times-a-day cloud run
+.github/workflows/  cloud.yml: the hourly cloud run
 Docs/               design, data sources, parity, limitations, progress
 data/               local only, never committed: backups, logs, X-Ray output, secret key, admin password
 ```

@@ -11,7 +11,7 @@ from .analysis import publishers, tags
 READER_ROLE = "aquascout_reader"
 READER_TABLES = (
     "apps", "developers", "publishers", "app_snapshots", "app_versions", "app_events", "chart_runs", "reviews", "tags",
-    "app_tag_sources", "publisher_evidence", "app_ads_txt", "xray_reports", "xray_sdks", "ad_creatives", "ideas",
+    "app_tag_sources", "publisher_evidence", "app_ads_txt", "xray_reports", "xray_sdks", "ad_creatives", "ad_searches", "ideas",
     "radar_days", "opportunities", "job_runs", "source_health", "discovery_queue",
 )
 

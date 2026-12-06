@@ -62,11 +62,16 @@ def pages(load: Callable[[str], Any]) -> list[str]:
     pubs = load("publishers.json")
     xray = load("xray.json")["items"]
     ideas = load("ideas.json")
+    ads = load("ads.json")
+    ad = dict(zip(ads["fields"], ads["rows"][0])) if ads["rows"] else None
     out = ["/", "/radar", "/new", "/new?days=upcoming", "/updates", "/charts", "/charts?platform=steam", "/movers",
            "/movers?days=6h", "/movers?tab=installs", "/showcase", "/search", "/search?q=puzzle", f"/apps/{ios['id']}",
            f"/apps/{android['id']}", f"/apps/{ios['platform']}/{ios['store_id']}", f"/compare?ids={ios['id']},{android['id']}",
            "/studios", f"/studios/{ios['developer_id']}", "/publishers", "/transfers", "/pulse", "/opportunities",
            "/tags", "/steam", "/ads", "/xray", "/ideas", "/health", "/ai", "/lists", "/saved", "/alerts", "/settings"]
+    out += [f"/apps/{ios['id']}?tab={t}" for t in ("history", "timeline", "reviews", "similar", "ads", "xray")]
+    out += [f"/apps/{ad['app_id']}?tab=ads", f"/ads?app_id={ad['app_id']}&sort=newest", f"/ads?ad={ad['id']}"] if ad else []
+    out += ["/ads?sort=growth&status=active", "/ads?q=no%20such%20game"]
     out += [f"/publishers/{pubs[0]['slug']}"] if pubs else []
     out += [f"/xray/{xray[0]['id']}"] if xray else []
     out += [f"/ideas/{ideas[0]['id']}"] if ideas else []

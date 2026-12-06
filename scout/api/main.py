@@ -615,13 +615,7 @@ def showcase(request: Request, limit: int = 48, offset: int = 0, user: dict = De
 # ------------------------------------------------------------------------------------------ ads
 @app.get("/api/ads")
 def ads(request: Request, limit: int = 60, offset: int = 0, user: dict = Depends(viewer)):
-    res = queries.ads(params(request), limit, offset)
-    res["blocked"] = {
-        "meta": None if config.META_ACCESS_TOKEN else "Set SCOUT_META_ACCESS_TOKEN (Meta Ad Library API, free) to import Meta ads.",
-        "tiktok": "No public API for commercial use (researchers only).",
-        "applovin_mintegral_unity_ironsource": "No public creative library exists.",
-    }
-    return ok(res)
+    return ok(queries.ads(params(request), limit, offset))
 
 
 @app.get("/api/ads/{ad_id}")

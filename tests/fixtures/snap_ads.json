@@ -1,0 +1,596 @@
+[
+ {
+  "request_status": "SUCCESS",
+  "paging": {
+   "next_link": "https://adsapi.snapchat.com/v1/ads_library/ads/search?cursor=page2"
+  },
+  "ad_previews": [
+   {
+    "sub_request_status": "SUCCESS",
+    "ad_preview": {
+     "id": "video-ios",
+     "name": "BSF_video-ios_15s_9x16_en",
+     "ad_account_name": "Example Account",
+     "status": "ACTIVE",
+     "creative_type": "APP_INSTALL",
+     "ad_type": "APP_INSTALL",
+     "ad_render_type": "STATIC",
+     "languages": [
+      "en"
+     ],
+     "headline": "Sort the bolts",
+     "call_to_action": "INSTALL_NOW",
+     "top_snap_crop_position": "MIDDLE",
+     "start_date": "2026-10-01T14:43:47.000Z",
+     "impressions_total": 4500,
+     "impressions_map": {
+      "de": 1000,
+      "be": 0,
+      "fi": 0,
+      "pt": 0,
+      "bg": 0,
+      "dk": 0,
+      "lt": 0,
+      "lu": 0,
+      "hr": 0,
+      "lv": 0,
+      "fr": 0,
+      "hu": 0,
+      "se": 0,
+      "si": 0,
+      "sk": 0,
+      "ie": 0,
+      "ee": 0,
+      "el": 500,
+      "mt": 0,
+      "it": 0,
+      "es": 0,
+      "at": 0,
+      "cy": 0,
+      "cz": 0,
+      "pl": 0,
+      "ro": 0,
+      "nl": 0,
+      "tr": 3000
+     },
+     "targeting_v2": {
+      "regulated_content": false,
+      "demographics": [
+       {
+        "min_age": "18",
+        "operation": "INCLUDE"
+       }
+      ],
+      "devices": [
+       {
+        "os_type": "iOS",
+        "os_version_min": "11.3",
+        "operation": "INCLUDE"
+       }
+      ]
+     },
+     "paying_advertiser_name": "Example Studio Ltd",
+     "brand_name": "Bolt Sort Factory",
+     "profile_name": "boltsort",
+     "review_status": "APPROVED",
+     "top_snap_media_type": "VIDEO",
+     "top_snap_media_download_link": "https://cf-st.sc-cdn.net/d/boltvideo1.67?mo=Signed%3D%3D&uc=47",
+     "app_install_preview": {
+      "app_name": "Bolt Sort Factory",
+      "ios_app_id": "6700000001",
+      "android_app_url": "com.example.boltsort",
+      "media_download_link": "https://cf-st.sc-cdn.net/d/icon.438?mo=x",
+      "playable_media_properties": {
+       "playable_media_download_link": "https://cf-st.sc-cdn.net/d/play1/index.html?go=Signed%3D%3D",
+       "playable_call_to_action": "TRY_IT_OUT"
+      }
+     }
+    }
+   },
+   {
+    "sub_request_status": "SUCCESS",
+    "ad_preview": {
+     "id": "video-android",
+     "name": "BSF_video-android_15s_9x16_en",
+     "ad_account_name": "Example Account",
+     "status": "PAUSED",
+     "creative_type": "APP_INSTALL",
+     "ad_type": "APP_INSTALL",
+     "ad_render_type": "STATIC",
+     "languages": [
+      "fr"
+     ],
+     "headline": "Triez les boulons",
+     "call_to_action": "INSTALL_NOW",
+     "top_snap_crop_position": "MIDDLE",
+     "start_date": "2026-09-20T14:43:47.000Z",
+     "impressions_total": 2000,
+     "impressions_map": {
+      "de": 0,
+      "be": 0,
+      "fi": 0,
+      "pt": 0,
+      "bg": 0,
+      "dk": 0,
+      "lt": 0,
+      "lu": 0,
+      "hr": 0,
+      "lv": 0,
+      "fr": 2000,
+      "hu": 0,
+      "se": 0,
+      "si": 0,
+      "sk": 0,
+      "ie": 0,
+      "ee": 0,
+      "el": 0,
+      "mt": 0,
+      "it": 0,
+      "es": 0,
+      "at": 0,
+      "cy": 0,
+      "cz": 0,
+      "pl": 0,
+      "ro": 0,
+      "nl": 0,
+      "tr": 0
+     },
+     "targeting_v2": {
+      "regulated_content": false,
+      "demographics": [
+       {
+        "min_age": "18",
+        "operation": "INCLUDE"
+       }
+      ],
+      "devices": [
+       {
+        "os_type": "ANDROID",
+        "os_version_min": "11.3",
+        "operation": "INCLUDE"
+       }
+      ]
+     },
+     "paying_advertiser_name": "Example Studio Ltd",
+     "brand_name": "Bolt Sort Factory",
+     "profile_name": "boltsort",
+     "review_status": "APPROVED",
+     "top_snap_media_type": "VIDEO",
+     "top_snap_media_download_link": "https://cf-st.sc-cdn.net/d/boltvideo1.67?mo=Signed%3D%3D&uc=47",
+     "app_install_preview": {
+      "app_name": "Bolt Sort Factory",
+      "ios_app_id": "6700000001",
+      "android_app_url": "com.example.boltsort",
+      "media_download_link": "https://cf-st.sc-cdn.net/d/icon.438?mo=x",
+      "playable_media_properties": {}
+     }
+    }
+   },
+   {
+    "sub_request_status": "SUCCESS",
+    "ad_preview": {
+     "id": "story",
+     "name": "BSF_story_15s_9x16_en",
+     "ad_account_name": "Example Account",
+     "status": "ACTIVE",
+     "creative_type": "COMPOSITE",
+     "ad_type": "COMPOSITE",
+     "ad_render_type": "STATIC",
+     "languages": [
+      "en"
+     ],
+     "headline": "Sort the bolts",
+     "call_to_action": "INSTALL_NOW",
+     "top_snap_crop_position": "MIDDLE",
+     "start_date": "2026-06-01T14:43:47.000Z",
+     "impressions_total": 900,
+     "impressions_map": {
+      "de": 0,
+      "be": 0,
+      "fi": 0,
+      "pt": 0,
+      "bg": 0,
+      "dk": 0,
+      "lt": 0,
+      "lu": 0,
+      "hr": 0,
+      "lv": 0,
+      "fr": 0,
+      "hu": 0,
+      "se": 0,
+      "si": 0,
+      "sk": 0,
+      "ie": 0,
+      "ee": 0,
+      "el": 0,
+      "mt": 0,
+      "it": 0,
+      "es": 0,
+      "at": 0,
+      "cy": 0,
+      "cz": 0,
+      "pl": 0,
+      "ro": 0,
+      "nl": 900,
+      "tr": 0
+     },
+     "targeting_v2": {
+      "regulated_content": false,
+      "demographics": [
+       {
+        "min_age": "18",
+        "operation": "INCLUDE"
+       }
+      ],
+      "devices": [
+       {
+        "os_type": "iOS",
+        "os_version_min": "11.3",
+        "operation": "INCLUDE"
+       }
+      ]
+     },
+     "paying_advertiser_name": "Example Studio Ltd",
+     "brand_name": "Bolt Sort Factory",
+     "profile_name": "boltsort",
+     "review_status": "APPROVED",
+     "end_date": "2026-07-15T11:00:00.000Z",
+     "app_install_preview": {
+      "playable_media_properties": {}
+     },
+     "composite_preview": {
+      "should_loop": true,
+      "title_headline": "Story",
+      "ad_snaps": [
+       {
+        "type": "APP_INSTALL",
+        "headline": "Part 1",
+        "top_snap_media_type": "VIDEO",
+        "top_snap_media_download_link": "https://cf-st.sc-cdn.net/d/storypart1.67?mo=Signed%3D%3D&uc=47",
+        "app_install_preview": {
+         "app_name": "Bolt Sort Factory",
+         "ios_app_id": "6700000001",
+         "android_app_url": "com.example.boltsort",
+         "media_download_link": "https://cf-st.sc-cdn.net/d/icon.438?mo=x",
+         "playable_media_properties": {}
+        }
+       },
+       {
+        "type": "APP_INSTALL",
+        "headline": "Part 2",
+        "top_snap_media_type": "VIDEO",
+        "top_snap_media_download_link": "https://cf-st.sc-cdn.net/d/storypart2.67?mo=Signed%3D%3D&uc=47",
+        "app_install_preview": {
+         "app_name": "Bolt Sort Factory",
+         "ios_app_id": "6700000001",
+         "android_app_url": "com.example.boltsort",
+         "media_download_link": "https://cf-st.sc-cdn.net/d/icon.438?mo=x",
+         "playable_media_properties": {}
+        }
+       }
+      ]
+     }
+    }
+   },
+   {
+    "sub_request_status": "SUCCESS",
+    "ad_preview": {
+     "id": "web-page",
+     "name": "BSF_web-page_15s_9x16_en",
+     "ad_account_name": "Example Account",
+     "status": "ACTIVE",
+     "creative_type": "WEB_VIEW",
+     "ad_type": "WEB_VIEW",
+     "ad_render_type": "STATIC",
+     "languages": [
+      "en"
+     ],
+     "headline": "Sort the bolts",
+     "call_to_action": "INSTALL_NOW",
+     "top_snap_crop_position": "MIDDLE",
+     "start_date": "2026-10-01T14:43:47.000Z",
+     "impressions_total": 9999,
+     "impressions_map": {
+      "de": 9999,
+      "be": 0,
+      "fi": 0,
+      "pt": 0,
+      "bg": 0,
+      "dk": 0,
+      "lt": 0,
+      "lu": 0,
+      "hr": 0,
+      "lv": 0,
+      "fr": 0,
+      "hu": 0,
+      "se": 0,
+      "si": 0,
+      "sk": 0,
+      "ie": 0,
+      "ee": 0,
+      "el": 0,
+      "mt": 0,
+      "it": 0,
+      "es": 0,
+      "at": 0,
+      "cy": 0,
+      "cz": 0,
+      "pl": 0,
+      "ro": 0,
+      "nl": 0,
+      "tr": 0
+     },
+     "targeting_v2": {
+      "regulated_content": false,
+      "demographics": [
+       {
+        "min_age": "18",
+        "operation": "INCLUDE"
+       }
+      ],
+      "devices": [
+       {
+        "os_type": "iOS",
+        "os_version_min": "11.3",
+        "operation": "INCLUDE"
+       }
+      ]
+     },
+     "paying_advertiser_name": "Example Studio Ltd",
+     "brand_name": "Bolt Sort Factory",
+     "profile_name": "boltsort",
+     "review_status": "APPROVED",
+     "top_snap_media_type": "VIDEO",
+     "top_snap_media_download_link": "https://cf-st.sc-cdn.net/d/webvideo.67?mo=Signed%3D%3D&uc=47"
+    }
+   }
+  ]
+ },
+ {
+  "request_status": "SUCCESS",
+  "paging": {},
+  "ad_previews": [
+   {
+    "sub_request_status": "SUCCESS",
+    "ad_preview": {
+     "id": "lens",
+     "name": "BSF_lens_15s_9x16_en",
+     "ad_account_name": "Example Account",
+     "status": "ACTIVE",
+     "creative_type": "LENS_APP_INSTALL",
+     "ad_type": "LENS_APP_INSTALL",
+     "ad_render_type": "STATIC",
+     "languages": [
+      "en"
+     ],
+     "headline": "Sort the bolts",
+     "call_to_action": "INSTALL_NOW",
+     "top_snap_crop_position": "MIDDLE",
+     "start_date": "2026-10-01T14:43:47.000Z",
+     "impressions_total": 700,
+     "impressions_map": {
+      "de": 0,
+      "be": 0,
+      "fi": 0,
+      "pt": 0,
+      "bg": 0,
+      "dk": 0,
+      "lt": 0,
+      "lu": 0,
+      "hr": 0,
+      "lv": 0,
+      "fr": 0,
+      "hu": 0,
+      "se": 0,
+      "si": 0,
+      "sk": 0,
+      "ie": 0,
+      "ee": 0,
+      "el": 0,
+      "mt": 0,
+      "it": 0,
+      "es": 0,
+      "at": 0,
+      "cy": 0,
+      "cz": 0,
+      "pl": 700,
+      "ro": 0,
+      "nl": 0,
+      "tr": 0
+     },
+     "targeting_v2": {
+      "regulated_content": false,
+      "demographics": [
+       {
+        "min_age": "18",
+        "operation": "INCLUDE"
+       }
+      ],
+      "devices": [
+       {
+        "os_type": "iOS",
+        "os_version_min": "11.3",
+        "operation": "INCLUDE"
+       }
+      ]
+     },
+     "paying_advertiser_name": "Example Studio Ltd",
+     "brand_name": "Bolt Sort Factory",
+     "profile_name": "boltsort",
+     "review_status": "APPROVED",
+     "top_snap_media_type": "LENS_PACKAGE",
+     "top_snap_media_download_link": "https://storage.googleapis.com/community-lens/lens-packages/example.zip",
+     "lens_preview": {
+      "icon_url": "https://bolt-gcdn.sc-cdn.net/3/icon",
+      "preview_video_url": "https://community-lens.storage.googleapis.com/preview-media/final/lens1.mp4",
+      "preview_image_url": "https://lens-preview-storage.storage.googleapis.com/previewmedia/preview_image/lens1.png"
+     },
+     "app_install_preview": {
+      "app_name": "Bolt Sort Factory",
+      "ios_app_id": "6700000001",
+      "android_app_url": "com.example.boltsort",
+      "media_download_link": "https://cf-st.sc-cdn.net/d/icon.438?mo=x",
+      "playable_media_properties": {}
+     }
+    }
+   },
+   {
+    "sub_request_status": "SUCCESS",
+    "ad_preview": {
+     "id": "picture-new-game",
+     "name": "BSF_picture-new-game_15s_9x16_en",
+     "ad_account_name": "Example Account",
+     "status": "ACTIVE",
+     "creative_type": "APP_INSTALL",
+     "ad_type": "APP_INSTALL",
+     "ad_render_type": "STATIC",
+     "languages": [
+      "en"
+     ],
+     "headline": "Sort the bolts",
+     "call_to_action": "INSTALL_NOW",
+     "top_snap_crop_position": "MIDDLE",
+     "start_date": "2026-10-01T14:43:47.000Z",
+     "impressions_total": 50,
+     "impressions_map": {
+      "de": 0,
+      "be": 0,
+      "fi": 0,
+      "pt": 0,
+      "bg": 0,
+      "dk": 0,
+      "lt": 0,
+      "lu": 0,
+      "hr": 0,
+      "lv": 0,
+      "fr": 0,
+      "hu": 0,
+      "se": 0,
+      "si": 0,
+      "sk": 0,
+      "ie": 0,
+      "ee": 0,
+      "el": 0,
+      "mt": 0,
+      "it": 0,
+      "es": 50,
+      "at": 0,
+      "cy": 0,
+      "cz": 0,
+      "pl": 0,
+      "ro": 0,
+      "nl": 0,
+      "tr": 0
+     },
+     "targeting_v2": {
+      "regulated_content": false,
+      "demographics": [
+       {
+        "min_age": "18",
+        "operation": "INCLUDE"
+       }
+      ],
+      "devices": [
+       {
+        "os_type": "ANDROID",
+        "os_version_min": "11.3",
+        "operation": "INCLUDE"
+       }
+      ]
+     },
+     "paying_advertiser_name": "Example Studio Ltd",
+     "brand_name": "Bolt Sort Factory",
+     "profile_name": "boltsort",
+     "review_status": "APPROVED",
+     "top_snap_media_type": "IMAGE",
+     "top_snap_media_download_link": "https://cf-st.sc-cdn.net/d/newpicture.67?mo=x",
+     "app_install_preview": {
+      "app_name": "New Game",
+      "android_app_url": "com.example.newgame",
+      "media_download_link": "https://cf-st.sc-cdn.net/d/icon.438?mo=x",
+      "playable_media_properties": {}
+     }
+    }
+   },
+   {
+    "sub_request_status": "SUCCESS",
+    "ad_preview": {
+     "id": "other-company",
+     "name": "BSF_other-company_15s_9x16_en",
+     "ad_account_name": "Example Account",
+     "status": "ACTIVE",
+     "creative_type": "APP_INSTALL",
+     "ad_type": "APP_INSTALL",
+     "ad_render_type": "STATIC",
+     "languages": [
+      "en"
+     ],
+     "headline": "Sort the bolts",
+     "call_to_action": "INSTALL_NOW",
+     "top_snap_crop_position": "MIDDLE",
+     "start_date": "2026-10-01T14:43:47.000Z",
+     "impressions_total": 80,
+     "impressions_map": {
+      "de": 0,
+      "be": 0,
+      "fi": 0,
+      "pt": 0,
+      "bg": 0,
+      "dk": 0,
+      "lt": 0,
+      "lu": 0,
+      "hr": 0,
+      "lv": 0,
+      "fr": 0,
+      "hu": 0,
+      "se": 0,
+      "si": 0,
+      "sk": 0,
+      "ie": 0,
+      "ee": 0,
+      "el": 0,
+      "mt": 0,
+      "it": 80,
+      "es": 0,
+      "at": 0,
+      "cy": 0,
+      "cz": 0,
+      "pl": 0,
+      "ro": 0,
+      "nl": 0,
+      "tr": 0
+     },
+     "targeting_v2": {
+      "regulated_content": false,
+      "demographics": [
+       {
+        "min_age": "18",
+        "operation": "INCLUDE"
+       }
+      ],
+      "devices": [
+       {
+        "os_type": "iOS",
+        "os_version_min": "11.3",
+        "operation": "INCLUDE"
+       }
+      ]
+     },
+     "paying_advertiser_name": "Best Example Studio Group",
+     "brand_name": "Bolt Sort Factory",
+     "profile_name": "boltsort",
+     "review_status": "APPROVED",
+     "top_snap_media_type": "VIDEO",
+     "top_snap_media_download_link": "https://cf-st.sc-cdn.net/d/othervideo.67?mo=Signed%3D%3D&uc=47",
+     "app_install_preview": {
+      "app_name": "Other App",
+      "ios_app_id": "6799999999",
+      "android_app_url": "com.other.app",
+      "media_download_link": "https://cf-st.sc-cdn.net/d/icon.438?mo=x",
+      "playable_media_properties": {}
+     }
+    }
+   }
+  ]
+ }
+]

@@ -51,9 +51,9 @@ Where: UI path, `API` = REST route, `MCP` = tool name. Tests name the pytest fil
 | 25 | Ownership transfers | DONE | A tracked app changing developer account becomes a `developer_change` event | `/transfers`; MCP `transfers` | test_db::test_change_detection |
 | 26 | Daily Radar | DONE | New games per day scored (linked publisher, starred studio, uncommon tag pairs, hybrid-casual signals, charting rank, Play installs, both stores, promo video, studio size) with reasons and picks; optional one-call AI digest | `/radar`, Overview; MCP `daily_radar` | test_jobs |
 | 27 | Market Pulse | DONE | Release volume per store and day, mechanic trends by week, top tags, genres | `/pulse`; MCP `market_pulse` | test_integration |
-| 28 | Advertising intelligence | PARTIAL · TOKEN | AdScope import (the studio's own ad collector, 1,318 TikTok / Meta / Google creatives, 410 linked to games on day one); Meta Ad Library API for watched games with a token. AppLovin, Mintegral, Unity, ironSource, Moloco: BLOCKED (no public library). Every ad links to its public ad-library page; media links signed by the networks expire after a few days, which the cards say (the AdScope captures end 2026-08-24, so their previews are gone: re-run AdScope or add the Meta token for fresh creatives) | `/ads`, app Ads tab; MCP `search_ads`, `get_ad` | test_integration |
-| 29 | Video ad discovery | PARTIAL · TOKEN | Video creatives from AdScope; Meta with a token | `/ads?format=video` | — |
-| 30 | Playable ad discovery | BLOCKED | No network publishes playable ads and AdScope stores video and image only | — | — |
+| 28 | Advertising intelligence | DONE (Snapchat, EU and Turkey) · PARTIAL (other networks) | Live from Snapchat's public Ads Gallery: every video and picture of a tracked game with views per country, views added since the last check, first day, number of ads that use it, the advertiser's own ad names; sorted by views, growth or date. A game without ads says what was searched and when. One-click searches in the Meta, TikTok, Google and Apple libraries. Meta Ad Library API for watched games with a TOKEN; AdScope captures of August 2026 (410 linked to games, previews expired). AppLovin, Mintegral, Unity, ironSource, Moloco: BLOCKED (no public library) | `/ads`, app Ads tab; MCP `search_ads`, `get_ad`; alert `new_ad` | test_snapchat |
+| 29 | Video ad discovery | DONE (Snapchat) · TOKEN (Meta) | Videos play in the card (muted) and in the detail window; story ads part by part, lens ads as their preview video | `/ads?format=video` | test_snapchat |
+| 30 | Playable ad discovery | PARTIAL | Playables that run with Snapchat ads can be opened and played; no other network publishes them | `/ads?playable=true`; MCP `search_ads(playable_only)` | test_snapchat |
 | 31 | X-Ray technical reports | DONE (Android) · TOKEN (εxodus) · BLOCKED (iOS) | Android build from upload, local path, phone (`adb`) or APKPure (`apkeep`): engine, Unity version, scripting backend, ABIs, SDK list by category, AdMob / AppLovin / Facebook ids, permissions, manifest. Automatic: the 10 biggest Android games without a recent report every 6 h (`xray_auto`, APKPure). iOS pages show the X-Ray of the Android build of the same game. εxodus tracker lists for 150 top Android games a day with a token. iOS builds are FairPlay-encrypted | `/xray`, app X-Ray tab; MCP `search_reports`, `get_report`, `list_xray_integrations` | test_integration (fixture), end-to-end run on a real XAPK |
 | 32 | Game engine detection | DONE (Android builds) | From native libraries and data files | X-Ray | test_integration |
 | 33 | SDK and ad network detection | DONE (Android builds) | Extractor signatures plus publisher SDK prefixes; categories: publisher, mediation, ads, attribution, analytics, crash, consent, payments, backend, social, engine libraries | X-Ray, search filter `sdk` | test_units, test_integration |
@@ -137,7 +137,7 @@ key (`/apps/ios/<id>`, `/apps/android/<package>`).
 | new_releases | DONE | |
 | list_tags | DONE | |
 | list_categories | DONE | |
-| search_ads | PARTIAL | AdScope + Meta (token) |
+| search_ads | DONE (Snapchat) · PARTIAL | Snapchat live; AdScope captures; Meta (token) |
 | get_ad | DONE | |
 | list_xray_integrations | DONE | |
 | search_reports | DONE | |

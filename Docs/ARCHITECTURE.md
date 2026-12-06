@@ -2,16 +2,16 @@
 
 ```
                  App Store (RSS, Lookup, pages)   Google Play (details, lists)   Steam / SteamSpy
-                 app-ads.txt   Meta Ad Library*   εxodus*   AdScope DB   Aqua extractor (APK/XAPK)
+       app-ads.txt   Snapchat Ads Gallery   Meta Ad Library*   εxodus*   AdScope DB   Aqua extractor (APK/XAPK)
                                          |   (* with a token)
                                          v
   +---------------------------- worker (python -m scout worker) ----------------------------+
-  |  APScheduler, 28 jobs, advisory lock per job, job_runs history, catch-up on start         |
+  |  APScheduler, 30 jobs, advisory lock per job, job_runs history, catch-up on start         |
   |  sources/*  ->  ingest.py (records -> apps / developers / snapshots / versions / events)  |
   |  analysis/* (tags, publishers, radar, opportunities, alerts)  xray.py  ai/* (digest, tags)|
   +--------------------------------------------+---------------------------------------------+
                                                v
-                            PostgreSQL 17  (database "aquascout", 31 tables)
+                            PostgreSQL 17  (database "aquascout", 32 tables)
                  role aquascout_reader: SELECT on market tables only, read-only, 20 s timeout
                                                ^
           +------------------------------------+------------------------------------+
@@ -26,16 +26,16 @@
 
 ## Online version (no Mac)
 
-Since 2026-12-06 the live copy runs in GitHub Actions ([CLOUD.md](CLOUD.md)): every hour a workflow starts
+Since 2026-12-06 the live copy runs in GitHub Actions ([CLOUD.md](CLOUD.md)): about every hour a workflow starts
 Postgres 17 in Docker, restores the database from the encrypted dump in the release `db`, runs the due jobs for 7
-minutes in six parallel lanes (`scout/cloud.py`; jobs stop at a deadline and continue next run; daily lists keep a
+minutes in seven parallel lanes (`scout/cloud.py`; jobs stop at a deadline and continue next run; daily lists keep a
 cycle that spans several runs), analyses, saves the database encrypted,
 exports the read-only data as JSON (`scout/static_export.py`) and deploys it with a static build of the web app to
 Firebase Hosting. In the browser, `web/src/static.ts` answers the app's GET requests from those files, so the same
 pages work with no server.
 
 ```
-GitHub Actions: Postgres (Docker) <- release "db" -> cloud-run (6 lanes) -> pg_dump -> release "db"
+GitHub Actions: Postgres (Docker) <- release "db" -> cloud-run (7 lanes) -> pg_dump -> release "db"
                                                   -> export-static + build:static -> Firebase Hosting -> browser
 ```
 

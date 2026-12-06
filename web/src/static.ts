@@ -407,15 +407,54 @@ async function steam() {
   return out;
 }
 
-async function ads(p: Params) {
+// Creatives get their game's columns from apps.json, as the server's join does.
+async function withGame(rows: Row[]): Promise<Row[]> {
+  const { byId } = await apps();
+  return rows.map((c) => {
+    const a = byId.get(c.app_id);
+    return { ...c, app_title: a?.title ?? null, app_platform: a?.platform ?? null, app_store_id: a?.store_id ?? null, app_icon: a?.icon_url ?? null };
+  });
+}
+
+const adLibrary = once(async () => {
   const d = await load("ads.json");
+  return { rows: await withGame(rowsOf(d)), about: { coverage: d.coverage, per_game: d.per_game, new_days: d.new_days } };
+});
+
+// A game's page also shows the ads of its version on the other store (queries.ads).
+async function gameAds(id: number): Promise<Row[]> {
+  const own = await appBundle(id);
+  const other = own.detail.counterpart ? await appBundle(own.detail.counterpart.id).catch(() => null) : null;
+  return withGame([...(own.ads || []), ...(other?.ads || [])]);
+}
+
+const perDay = (c: Row) => (nul(c.impressions_gain) || !c.gain_since ? null
+  : c.impressions_gain / Math.max(1, Math.round((Date.parse(day(c.fetched_at)!) - Date.parse(c.gain_since)) / DAY)));
+const AD_SORTS: Record<string, Key[]> = {
+  views: [[(c) => c.impressions, "desc", "last"], [(c) => day(c.last_seen), "desc", "last"], [(c) => c.id, "desc"]],
+  growth: [[perDay, "desc", "last"], [(c) => c.impressions, "desc", "last"], [(c) => c.id, "desc"]],
+  newest: [[(c) => day(c.first_seen), "desc", "last"], [(c) => c.impressions, "desc", "last"], [(c) => c.id, "desc"]],
+};
+
+async function ads(p: Params) {
+  const library = await adLibrary();
   const ql = (p.q || "").trim().toLowerCase();
-  const rows = (d.items as Row[]).filter((c) =>
-    (!p.app_id || c.app_id === int(p.app_id, -1)) && (!p.network || c.network === p.network) && (!p.format || c.format === p.format)
-    && (!p.source || c.source === p.source) && (!p.country || (c.countries || []).includes(p.country)) && (!yes(p.linked) || !nul(c.app_id))
-    && (!ql || [c.advertiser, c.title, c.body].some((v) => lower(v).includes(ql))));
-  const { total, items } = page(rows, p, 60, 200);
-  return { total, items, coverage: d.coverage, blocked: d.blocked };
+  const since = p.days ? daysAgo(int(p.days, 30)) : null;
+  const rows = (p.app_id ? await gameAds(int(p.app_id, -1)) : library.rows).filter((c) =>
+    (!p.network || c.network === p.network) && (!p.format || c.format === p.format) && (!p.source || c.source === p.source)
+    && (!p.status || c.status === p.status) && (!p.country || (c.countries || []).includes(p.country))
+    && (!since || (c.first_seen && day(c.first_seen)! >= since)) && (!yes(p.playable) || !!c.playable_url) && (!yes(p.linked) || !nul(c.app_id))
+    && (!ql || [c.advertiser, c.title, c.body, c.app_title].some((v) => lower(v).includes(ql))));
+  const { total, items } = page(rows.sort(by(...(AD_SORTS[p.sort] || AD_SORTS.views))), p, 60, 200);
+  return { total, items, ...library.about };
+}
+
+// The list has no details; they are in the bundle of the ad's game.
+async function oneAd(id: number) {
+  const row = (await adLibrary()).rows.find((c) => c.id === id);
+  if (!row) throw new ApiError(404, "ad not found");
+  const full = row.app_id ? (await gameAds(row.app_id).catch(() => [])).find((c) => c.id === id) : null;
+  return full || row;
 }
 
 async function xrayList(p: Params) {
@@ -487,11 +526,7 @@ const ROUTES: [RegExp, Handler][] = [
     return { ...res, items, ideas: s.ideas };
   }],
   [/^\/api\/ads$/, (_, p) => ads(p)],
-  [/^\/api\/ads\/(\d+)$/, async (m) => {
-    const ad = ((await load("ads.json")).items as Row[]).find((c) => c.id === +m[1]);
-    if (!ad) throw new ApiError(404, "ad not found");
-    return ad;
-  }],
+  [/^\/api\/ads\/(\d+)$/, (m) => oneAd(+m[1])],
   [/^\/api\/xray$/, (_, p) => xrayList(p)],
   [/^\/api\/xray\/(\d+)$/, (m) => load(`xray/${m[1]}.json`)],
   [/^\/api\/ai\/status$/, () => ({ provider: "none", ready: false, reason: READ_ONLY })],
