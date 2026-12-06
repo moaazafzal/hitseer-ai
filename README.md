@@ -199,8 +199,10 @@ data/               local only, never committed: backups, logs, X-Ray output, se
   `.gitignore`.
 - The online version's database dump lives in the release `db` of this public repository and contains everything
   (also password hashes and AI prompts), so it is only ever stored encrypted (AES-256; the key is the repository
-  secret `DB_KEY`, the owner's copy is `data/cloud-db-key.txt`). Never upload a dump unencrypted. The website itself
-  gets market data only.
+  secret `DB_KEY`, copies are in `data/cloud-db-key.txt` and the owner's private companion repository). Never upload
+  a dump unencrypted. The website itself gets market data only.
+- Secrets never go into this repository. The database key, the admin password and the session key are backed up in
+  the private companion repository, whose README has the restore steps.
 - Public does not mean open source: there is no licence file, all rights are reserved.
 
 ## Docs

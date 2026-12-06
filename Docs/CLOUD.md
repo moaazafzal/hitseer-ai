@@ -137,11 +137,17 @@ linked a publisher by hand, disk and backup details, and replaces local paths in
 **Database dumps.** The release `db` holds the **whole** database, including password hashes and AI prompts, and the
 repository is public, so `deploy/cloud/db.sh` only ever uploads it encrypted: AES-256-CBC with a key derived by
 PBKDF2 (200,000 iterations, random salt), `openssl enc ... -pass env:SCOUT_DB_KEY`, so the key never appears on a
-command line or in a log. The key is the repository secret `DB_KEY`; the owner's copy was written on 2026-12-06 to
-`data/cloud-db-key.txt` on the Mac (outside git) and belongs in a password manager. Without the key no dump can be
-read: losing both the secret and the copy means starting the database again. `db.sh` refuses to run without the
-key, and a dump that does not decrypt to a `pg_dump` archive is never loaded. The unencrypted dumps of the private
-days were deleted from the release before the repository went public.
+command line or in a log. The key is the repository secret `DB_KEY`, which GitHub never shows again; copies are in
+`data/cloud-db-key.txt` on the Mac (outside git) and in the owner's private companion repository (below). Without the
+key no dump can be read: losing the secret and every copy means starting the database again. `db.sh` refuses to run
+without the key, and a dump that does not decrypt to a `pg_dump` archive is never loaded. The unencrypted dumps of the
+private days were deleted from the release before the repository went public.
+
+**Secrets backup.** A private companion repository of the owner (since 2026-12-06, deliberately not named here) holds
+the database key, the admin password and session key of the full app and the Mac's `.env`, under the same paths as in
+this project, with a README on restoring and replacing them. Checked from a fresh clone: its key decrypts the dump
+the workflow saved. The workflow does not use that repository. Put every new secret there as well as into the
+repository secrets.
 
 **Logs.** Workflow logs are public. GitHub masks the secrets it knows; never print rows of the database, keys or
 tokens in a step.
@@ -153,9 +159,9 @@ tokens in a step.
    `gh secret set FIREBASE_SERVICE_ACCOUNT < key.json`, then delete `key.json`. To rotate: add a new key, set the
    secret again, delete the old key in the console.
 2. **Database key:** `openssl rand -base64 48 | tr -d '\n' > data/cloud-db-key.txt`, then
-   `gh secret set DB_KEY < data/cloud-db-key.txt`; keep the file (or a copy in a password manager). To change the
-   key: `fetch` the newest dump with the old key, set the new secret, `seed` it with the new key, then delete the
-   `aquascout-prev.dump.enc` that still has the old one.
+   `gh secret set DB_KEY < data/cloud-db-key.txt`, and copy the file to the private companion repository. To change
+   the key: pause the workflow, `fetch` the newest dump with the old key, set the new secret, `seed` it with the new
+   key, delete the `aquascout-prev.dump.enc` that still has the old one, update the companion repository, resume.
 3. **Database:** dump a database with a Postgres 17 client and upload it encrypted:
    `pg_dump -Fc -Z 6 -f /tmp/aquascout.dump aquascout`, then
    `SCOUT_DB_KEY=$(cat data/cloud-db-key.txt) deploy/cloud/db.sh seed /tmp/aquascout.dump` and delete

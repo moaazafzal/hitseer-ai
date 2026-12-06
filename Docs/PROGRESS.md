@@ -7,7 +7,7 @@ every feature's status is in [FEATURE_PARITY.md](FEATURE_PARITY.md).
 
 | | |
 | --- | --- |
-| Online | LIVE since 2026-12-06 10:30 CET: <https://hitseer-ai.web.app>, read-only build published by the GitHub Actions workflow `cloud` every hour at :17 UTC (since 2026-12-06 evening; four times a day before); database as an encrypted dump in the release `db` (key: secret `DB_KEY`, owner's copy `data/cloud-db-key.txt`); Firebase Spark, no billing. Nothing runs on the Mac |
+| Online | LIVE since 2026-12-06 10:30 CET: <https://hitseer-ai.web.app>, read-only build published by the GitHub Actions workflow `cloud` every hour at :17 UTC (since 2026-12-06 evening; four times a day before); database as an encrypted dump in the release `db` (key: secret `DB_KEY`, copies in `data/cloud-db-key.txt` and the owner's private companion repository); Firebase Spark, no billing. Nothing runs on the Mac |
 | Full app | <http://127.0.0.1:8710> only when started on a Mac (pause the workflow first, CLOUD.md). The Mac's worker, server and tunnel were stopped on 2026-12-06; its database is an older copy |
 | Tests | 167 offline passed (2026-12-06), 5 live passed (2026-12-05); online version: all 37 pages fine at 320, 390 and 1280 px, live site included |
 | Repo | github.com/moaazafzal/hitseer-ai, public since 2026-12-06 (free Actions minutes; no licence, all rights reserved) |
@@ -32,6 +32,10 @@ every feature's status is in [FEATURE_PARITY.md](FEATURE_PARITY.md).
 
 ### 2026-12-06
 
+- **Private companion repository for secrets** (owner: "make a new repo and make it private and you can save there the
+  keys or other things which is secret"). It holds the database key, the admin password and session key of the full
+  app and the Mac's `.env`, with restore and replacement steps. Created empty and confirmed private before the first
+  push; a fresh clone matches the files on the Mac and its key opens the dump the workflow saved at 19:15 UTC.
 - **Public repository, hourly runs** (owner: "option 1, make it public and hourly", after asking for a free way
   without the 2,000-minute limit). Before the switch: history and files checked for keys, tokens and personal
   details (none; the commit e-mail is already public on the owner's other repositories); the release `db` was the
@@ -188,7 +192,7 @@ every feature's status is in [FEATURE_PARITY.md](FEATURE_PARITY.md).
 
 1. After a few days of hourly runs: check that runs start (GitHub delays or skips some), how much each collects
    and whether the daily cycles complete (`kv` `cycle:apple_charts_daily`); tune `--budget`
-   ([CLOUD.md](CLOUD.md#limits-and-cost-0)). Owner: keep a copy of `data/cloud-db-key.txt` in a password manager.
+   ([CLOUD.md](CLOUD.md#limits-and-cost-0)).
 2. Owner: free tokens for Meta Ad Library, εxodus, Steam (see README); in the cloud they go into repository secrets
    and the workflow's `env`.
 3. Review Movers / Opportunities once 7-14 days of history exist (Movers already works on hours of history).
