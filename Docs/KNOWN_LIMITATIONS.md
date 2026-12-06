@@ -57,7 +57,8 @@ showing invented data.
   links to the other libraries.
 - **Snapchat is searched by company name.** Ads paid by a company whose name is neither the studio's nor its
   publisher's are missed, and so are studios whose names are too short or too general. With about 12,600 names the first
-  pass takes a few days of hourly runs; studios with new chart hits come first.
+  pass takes a few days of hourly runs; studios with new chart hits come first. Companies with thousands of ads need
+  several runs; until then their games show the ads read so far.
 - **Growth of an ad needs two checks,** normally three days apart. Until then a card shows the views so far.
 - **Older ad media links have expired.** Meta, TikTok and Google sign their creative URLs for a few days. The AdScope
   captures end on 2026-08-24, so none of their previews load any more: cards show the ad text and a link to the ad on the

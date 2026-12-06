@@ -46,7 +46,7 @@ Extensions: `pg_trgm` (fuzzy title / studio search). `apps.search` is a generate
 | --- | --- |
 | `job_runs` | job, trigger (schedule / catch-up / cli / admin / test), started / finished, status (running / ok / partial / skipped / failed), stats jsonb, error |
 | `source_health` | per source: last ok / error, consecutive failures, requests today, robots.txt blocks |
-| `kv` | small key-value settings and markers (for example the 2026-12-05 data cleanup note) |
+| `kv` | small key-value settings and markers (for example the 2026-12-05 data cleanup note), cursors of the rotating jobs, unfinished Snapchat reads (`snap_read:<name>`) |
 | `schema_migrations` | applied migration versions |
 
 ## Roles

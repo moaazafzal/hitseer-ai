@@ -3,6 +3,7 @@ fixtures/snap_ads.json have the API's form of 2026-12-06 with made-up values."""
 from __future__ import annotations
 
 import copy
+import itertools
 import json
 from datetime import date, timedelta
 
@@ -24,6 +25,10 @@ def answers() -> list[dict]:
 
 def ads_of(pages: list[dict]) -> list[dict]:
     return [x["ad_preview"] for p in pages for x in p["ad_previews"]]
+
+
+def rows_of(ads: list[dict], **kw) -> list[dict]:
+    return snap.creatives([snap.parse(a) for a in ads], TODAY, **kw)
 
 
 # ------------------------------------------------------------------------------------------ names
@@ -59,7 +64,8 @@ def test_pages_post_the_name_and_follow_the_links(monkeypatch):
     assert [len(ads) for ads, _ in got] == [4, 3] and got[0][1] == pages[0]["paging"]["next_link"] and got[1][1] is None
     assert sent[0] == (snap.API, "snap_api", {"method": "POST", "json": {"paying_advertiser_name": "Example Studio"}})
     assert sent[1][0] == pages[0]["paging"]["next_link"] and sent[1][2] == sent[0][2]
-    assert "review_status" not in got[0][0][0]  # only what the parser needs: unfinished reads wait in the database
+    assert got[0][0][0] == snap.parse(pages[0]["ad_previews"][0]["ad_preview"])
+    assert len(json.dumps(got[0][0])) < len(json.dumps(pages[0])) / 3  # a long read waits in the database between two runs
 
     sent.clear()
     pages[0]["paging"]["next_link"] = "https://elsewhere.example/next"
@@ -67,7 +73,7 @@ def test_pages_post_the_name_and_follow_the_links(monkeypatch):
 
 
 def test_one_row_per_video_and_game():
-    rows = {r["source_ad_id"]: r for r in snap.creatives(ads_of(answers()), TODAY)}
+    rows = {r["source_ad_id"]: r for r in rows_of(ads_of(answers()))}
     assert set(rows) == {"boltvideo1/6700000001", "storypart1/6700000001", "lens1/6700000001",
                          "newpicture/com.example.newgame", "othervideo/6799999999"}  # the web page ad names no app
     v = rows["boltvideo1/6700000001"]  # an iPhone and an Android ad with the same video
@@ -93,29 +99,34 @@ def test_one_row_per_video_and_game():
 def test_a_running_ad_hides_the_last_day_of_its_twin():
     ads = ads_of(answers())[:2]
     ads[1] |= {"status": "ACTIVE", "end_date": "2026-11-01T00:00:00.000Z"}
-    assert [r["last_seen"] for r in snap.creatives(ads, TODAY)] == [None]
+    assert [r["last_seen"] for r in rows_of(ads)] == [None]
 
 
 def test_ads_that_name_one_store_each_are_joined():
     ads = ads_of(answers())[:2]
     del ads[0]["app_install_preview"]["android_app_url"], ads[1]["app_install_preview"]["ios_app_id"]
-    assert len(snap.creatives(ads, TODAY)) == 2
-    joined = snap.creatives(ads, TODAY, twins={"com.example.boltsort": "6700000001"})
+    assert len(rows_of(ads)) == 2
+    joined = rows_of(ads, twins={"com.example.boltsort": "6700000001"})
     assert [(r["source_ad_id"], r["ads"]) for r in joined] == [("boltvideo1/6700000001", 2)]
 
 
 # ------------------------------------------------------------------------------------------ the job
 class Gallery:
-    """Answers like the API: `pages` for "Example Studio", nothing for every other name."""
+    """Answers like the API: `pages` for "Example Studio", nothing for every other name. `endless`: names with more pages
+    than anyone would read, each with one ad paid by the given company."""
 
     def __init__(self):
-        self.pages, self.asked, self.fail = answers(), [], {}
+        self.pages, self.asked, self.fail, self.endless, self.cursor = answers(), [], {}, {}, itertools.count(1)
 
     def fetch(self, url, source, *, method, json):
         name = json["paying_advertiser_name"]
         self.asked.append((name, url))
         if name in self.fail:
             raise HttpError(f"HTTP {self.fail[name]}", self.fail[name])
+        if name in self.endless:
+            n = next(self.cursor)
+            ad = {"id": f"{name}-{n}", "paying_advertiser_name": self.endless[name], "status": "ACTIVE", "impressions_total": 5}
+            return FakeResponse({"ad_previews": [{"ad_preview": ad}], "paging": {"next_link": f"{snap.API}?cursor={n}"}})
         if name != "Example Studio":
             return FakeResponse({"ad_previews": [], "paging": {}})
         return FakeResponse(self.pages[0 if url == snap.API else 1])
@@ -141,7 +152,7 @@ class Gallery:
 
 @pytest.fixture
 def gallery(clean, monkeypatch):
-    db.x("DELETE FROM kv WHERE key = 'snap_read'")
+    db.x("DELETE FROM kv WHERE starts_with(key, 'snap_read')")
     g = Gallery()
     monkeypatch.setattr(snap, "fetch", g.fetch)
     g.ios, _ = ingest.upsert_app(ios_record())
@@ -225,21 +236,73 @@ def test_an_incomplete_read_measures_no_growth(gallery, monkeypatch):
     assert len(rows["boltvideo1"]["raw"]["seen"]) == 2
 
 
+def test_growth_of_a_video_first_seen_in_an_unfinished_read(gallery, monkeypatch):
+    run_job("snap_ads", "test")
+    three_days_later()
+    gallery.add_video("newvideo", 4500)
+    with monkeypatch.context() as m:
+        m.setattr(jobs, "SNAP_TURN", 1)
+        assert run_job("snap_ads", "test")["unfinished"] == 1
+    assert creatives()["newvideo"]["impressions_gain"] is None  # saved, but growth is measured on complete reads only
+    run_job("snap_ads", "test")
+    assert search()["complete"] and creatives()["newvideo"]["impressions_gain"] == 4500
+    db.x("UPDATE ad_searches SET next_check = now() WHERE term = 'example studio'")
+    run_job("snap_ads", "test")  # a second read on one day, as when two names of a company find the same ads
+    assert creatives()["newvideo"]["impressions_gain"] == 4500
+
+
+def unfinished() -> list[str]:
+    return [r["term"] for r in db.q("SELECT value->>'term' AS term FROM kv WHERE starts_with(key, 'snap_read:') ORDER BY updated_at")]
+
+
 def test_a_read_cut_off_by_the_deadline_goes_on_in_the_next_run(gallery, monkeypatch):
     late = []
     monkeypatch.setattr(jobs, "_out_of_time", lambda stats=None: bool(gallery.asked and gallery.asked[-1][0] == "Example Studio") and not late)
     res = run_job("snap_ads", "test")
-    assert not creatives() and search() is None and res["waiting"] == 1
-    assert db.val("SELECT value->>'term' FROM kv WHERE key = 'snap_read'") == "Example Studio"
+    assert (res["unfinished"], res["waiting"]) == (1, 1) and search() is None and unfinished() == ["Example Studio"]
+    assert set(creatives()) == {"boltvideo1", "storypart1"}  # what was read is shown already
     gallery.asked.clear()
     late.append(True)  # from now on there is time
     assert run_job("snap_ads", "test")["searches"] == 1
     assert gallery.asked == [("Example Studio", gallery.pages[0]["paging"]["next_link"])]  # the second page only
-    assert len(creatives()) == 3 and search()["found"] == 7 and not db.val("SELECT count(*) FROM kv WHERE key = 'snap_read'")
+    assert len(creatives()) == 3 and search()["found"] == 7 and search()["complete"] and not unfinished()
+
+
+def test_long_lists_are_read_in_turns(gallery, monkeypatch):
+    """A company with thousands of ads must not hold up the others (the first cloud run read nothing but Easybrain)."""
+    monkeypatch.setattr(jobs, "SNAP_TURN", 1)
+    names = jobs._snap_due()
+    giants = names[:4]
+    gallery.endless = {g: f"{g} Ltd" for g in giants}
+    monkeypatch.setattr(jobs, "SNAP_OTHER", 99)
+    run_job("snap_ads", "test")
+    assert gallery.names() == names and unfinished() == [*giants, "Example Studio"]  # one page each, then the next name
+    gallery.asked.clear()
+    run_job("snap_ads", "test")
+    assert gallery.names() == giants[:3]  # those that waited longest
+    gallery.asked.clear()
+    run_job("snap_ads", "test")
+    assert gallery.names() == [giants[3], "Example Studio", giants[0]] and search()["complete"]
+    db.x("UPDATE kv SET updated_at = now() - interval '13 hours' WHERE starts_with(key, 'snap_read:')")
+    gallery.asked.clear()
+    run_job("snap_ads", "test")
+    assert gallery.asked == [(g, snap.API) for g in giants]  # page links that old are not trusted: from the start
+
+
+def test_names_not_worth_reading_to_the_end(gallery, monkeypatch):
+    stray, brand, short = [n for n in jobs._snap_due() if n != "Example Studio"][:2] + ["Peak"]
+    gallery.endless = {stray: "Another Company", brand: f"{brand} Ltd", short: "Peak Ltd"}
+    monkeypatch.setattr(jobs, "SNAP_PAGES_SHORT", 8)
+    run_job("snap_ads", "test")
+    read = {r["term"]: (r["found"], r["complete"], r["matched"]) for r in db.q("SELECT * FROM ad_searches WHERE found > 0 AND matched = 0")}
+    assert read == {stray.lower(): (jobs.SNAP_STRAY, False, 0),  # only other companies whose names contain the words
+                    brand.lower(): (jobs.SNAP_OTHER, False, 0),  # its ads show none of our games
+                    "peak": (8, False, 0)}
+    assert len(creatives()) == 3 and not unfinished()
 
 
 def test_a_page_link_that_expired_is_read_from_the_start(gallery):
-    jobs._kv_put("snap_read", {"term": "Example Studio", "link": snap.API + "?cursor=old", "pages": 1, "ads": []})
+    jobs._kv_put("snap_read:example studio", {"term": "Example Studio", "link": snap.API + "?cursor=old", "pages": 1, "ads": []})
     answer = gallery.fetch
 
     def fetch(url, source, **kw):
@@ -249,7 +312,7 @@ def test_a_page_link_that_expired_is_read_from_the_start(gallery):
 
     snap.fetch = fetch  # the fixture's monkeypatch restores the real one
     run_job("snap_ads", "test")
-    assert len(creatives()) == 3 and search()["found"] == 7 and not db.val("SELECT count(*) FROM kv WHERE key = 'snap_read'")
+    assert len(creatives()) == 3 and search()["found"] == 7 and not unfinished()
 
 
 def test_errors_of_the_api(gallery):
@@ -285,6 +348,18 @@ def test_search_order(gallery):
     publishers = queries.publisher_ad_names()
     assert due[:len(publishers)] == list({t.lower(): t for t in publishers}.values())
     assert due[len(publishers):][:5] == ["Marked Small", "Fresh One", "Biggest Old", "Fresh Nine", "Second Old"]
+
+
+def test_a_studio_with_a_new_hit_is_asked_for_again_soon(gallery):
+    gallery.pages = [{"ad_previews": [], "paging": {}}]
+    run_job("snap_ads", "test")
+    assert search()["again"] == 14
+    db.x("UPDATE ad_searches SET checked_at = now() - interval '3 days'")
+    assert jobs._snap_due() == []
+    db.x("UPDATE apps SET best_rank = 5, released_at = now() - interval '18 days' WHERE id = %s", (gallery.ios,))
+    assert jobs._snap_due() == ["Example Studio"]
+    run_job("snap_ads", "test")
+    assert jobs._snap_due() == []
 
 
 # ------------------------------------------------------------------------------------------ one game on two stores

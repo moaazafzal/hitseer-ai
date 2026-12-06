@@ -169,10 +169,12 @@ function NoSnapchatAds({ check }: { check: any }) {
   const names = (check?.names || []).map((n: string) => `“${n}”`).join(" or ");
   if (!names) return <Empty title="Not searched on Snapchat" note="The studio's name is too short or too general to search Snapchat's Ads Gallery for it." />;
   if (!check.checked_at) return <Empty title="Not searched on Snapchat yet" note={`HitSeer works through the studios hour by hour, those with a new game high in the charts first. It will look for ads paid by ${names}.`} />;
+  const ads = `${fmtInt(check.found)} ad${check.found === 1 ? "" : "s"} by advertisers named ${names}`;
   return (
     <Empty title="No Snapchat ads found" note={<>
-      {check.found ? `Snapchat's Ads Gallery has ${fmtInt(check.found)} ads by advertisers named ${names}, but ${check.complete ? "none is for this game" : "none of those read so far is for this game"}.`
-        : `Snapchat's Ads Gallery has no ad paid by ${names} in the EU or Turkey in the last 12 months.`} Checked {fmtDate(check.checked_at)}.
+      {!check.found ? `Snapchat's Ads Gallery has no ad paid by ${names} in the EU or Turkey in the last 12 months.`
+        : check.complete ? `Snapchat's Ads Gallery has ${ads}, but none for this game.`
+        : `HitSeer read ${ads} in Snapchat's Ads Gallery and found none for this game. The gallery has more of them.`} Checked {fmtDate(check.checked_at)}.
     </>} />
   );
 }

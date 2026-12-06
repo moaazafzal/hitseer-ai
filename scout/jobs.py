@@ -707,9 +707,12 @@ def link_ads() -> int:
 
 
 # ----------------------------------------------------------------------------------- Snapchat Ads Gallery
-SNAP_PAGES = 400  # 10 ads each; a year of Voodoo was 70 pages on 2026-12-06, Easybrain had more than 120
+SNAP_PAGES = 800  # 10 ads each; on 2026-12-06 Voodoo had 70 pages, Easybrain more than 250
 SNAP_PAGES_SHORT = 20  # for names of up to 5 letters, which are part of many others ("King" finds Booking.com)
-SNAP_STRAY_PAGES = 5  # a name that only finds other companies ("Peak", "Homa") is given up after these
+SNAP_TURN = 40  # pages of one name per run: the first cloud run spent all its time on Easybrain
+SNAP_UNFINISHED = 3  # names that go on with their next pages per run, before new names
+SNAP_STRAY = 5  # pages after which a name that only finds other companies ("Peak", "Homa") is given up
+SNAP_OTHER = 20  # pages after which a company is given up whose ads show none of our games (brands, streaming services)
 SNAP_STOPPED = 30  # stopped videos kept per game, the most seen ones; active ones are all kept
 SNAP_HISTORY = 20  # checks whose views are kept per video
 SNAP_AGAIN = {"new apps": 1, "ads": 3, "none": 14}  # days until a name is searched again
@@ -717,8 +720,11 @@ SNAP_AGAIN = {"new apps": 1, "ads": 3, "none": 14}  # days until a name is searc
 
 def _snap_due() -> list[str]:
     """Names to search now: publishers and marked studios first, then by turns a studio with a new game high in the
-    charts (best rank first) and one of the biggest studios."""
-    waiting = {r["term"] for r in db.q("SELECT term FROM ad_searches WHERE source=%s AND next_check > now()", (snap.SOURCE,))}
+    charts (best rank first) and one of the biggest studios. Marked studios and those with a new hit are asked for again
+    after a few days even when they had no ads: they may begin to advertise."""
+    waiting = {r["term"]: r["fresh"] for r in db.q(
+        """SELECT term, checked_at > now() - make_interval(days => %s) AS fresh FROM ad_searches
+           WHERE source=%s AND next_check > now()""", (SNAP_AGAIN["ads"], snap.SOURCE))}
     studios = db.q("""SELECT d.name, d.extra->>'seller_name' AS legal, d.starred OR d.watched AS marked,
                              min(a.best_rank) FILTER (WHERE a.best_rank <= 20 AND a.released_at > now() - interval '90 days') AS hit
                       FROM developers d JOIN apps a ON a.developer_id = d.id
@@ -728,18 +734,21 @@ def _snap_due() -> list[str]:
     big = [s for s in studios if not s["hit"]]
     publishers = queries.publisher_ad_names()
     terms = {t.lower(): t for t in publishers}
+    soon: set[str] = set()
     for s in [s for s in studios if s["marked"]] + [s for pair in zip_longest(hits, big) for s in pair if s]:
         for t in snap.search_terms(s["name"], s["legal"], covered_by=publishers):
             terms.setdefault(t.lower(), t)
-    return [t for k, t in terms.items() if k not in waiting]
+            if s["hit"] or s["marked"]:
+                soon.add(t.lower())
+    return [t for k, t in terms.items() if k not in waiting or k in soon and not waiting[k]]
 
 
-def _snap_apps(ids: set[tuple[str | None, str | None]]) -> dict[str, dict]:
-    """Tracked apps by store id, for (App Store id, Play package) pairs, with the store id of the other version."""
+def _snap_apps(ads: list[dict]) -> dict[str, dict]:
+    """The tracked apps among the advertised ones by store id, with the store id of their version on the other store."""
     return {r["store_id"]: r for r in db.q(
         """SELECT a.id, a.store_id, a.title, a.counterpart_id, c.store_id AS twin FROM apps a LEFT JOIN apps c ON c.id = a.counterpart_id
            WHERE (a.platform='ios' AND a.store_id = ANY(%s)) OR (a.platform='android' AND a.store_id = ANY(%s))""",
-        ([i for i, _ in ids if i], [a for _, a in ids if a]))}
+        (list({a["ios"] for a in ads if a["ios"]}), list({a["android"] for a in ads if a["android"]})))}
 
 
 def _snap_pair(ads: list[dict], apps: dict[str, dict]) -> int:
@@ -752,13 +761,11 @@ def _snap_pair(ads: list[dict], apps: dict[str, dict]) -> int:
     named: set[tuple[str, str]] = set()
     shown: dict[tuple, tuple[set[str], set[str]]] = defaultdict(lambda: (set(), set()))  # payer, video -> iOS, Android ids
     for ad in ads:
-        ios, package = snap.store_ids(ad)
-        if ios in apps and package in apps:
-            named.add((ios, package))
-        payer = ad.get("paying_advertiser_name")
-        for key in ((payer, None), (payer, snap.creative_file(ad))):
-            shown[key][0].update({ios} & apps.keys())
-            shown[key][1].update({package} & apps.keys())
+        if ad["ios"] in apps and ad["android"] in apps:
+            named.add((ad["ios"], ad["android"]))
+        for key in ((ad["payer"], None), (ad["payer"], snap.creative_file(ad))):
+            shown[key][0].update({ad["ios"]} & apps.keys())
+            shown[key][1].update({ad["android"]} & apps.keys())
     alike = {(i, a) for (payer, video), (ios, android) in shown.items() if payer for i in ios for a in android
              if title(i) == title(a) or video and title(i, True) == title(a, True)}
     n = 0
@@ -771,15 +778,21 @@ def _snap_pair(ads: list[dict], apps: dict[str, dict]) -> int:
     return n
 
 
-def _snap_read(term: str, stats: dict) -> tuple[list[dict], bool] | None:
-    """Every ad of the last 12 months whose payer name contains `term`, and whether these are all. None when the job's
-    time is up: what was read so far waits in kv and the next run goes on from there."""
-    row = db.q1("SELECT value FROM kv WHERE key='snap_read' AND updated_at > now() - interval '12 hours'")
-    saved = row["value"] if row and row["value"].get("term") == term else {}
-    ads: list[dict] = saved.get("ads", [])
-    n = saved.get("pages", 0)
+def _snap_give_up(term: str, pages: int, ads: list[dict]) -> bool:
+    """Whether the first pages show that the rest is not worth reading."""
+    if pages not in (SNAP_STRAY, SNAP_OTHER) or _snap_apps(ads):
+        return False
+    return pages == SNAP_OTHER or not any(snap.paid_by(a["payer"], term) for a in ads)
+
+
+def _snap_read(term: str, stats: dict) -> tuple[list[dict], bool, bool]:
+    """The ads of the last 12 months whose payer name contains `term`, whether the read is finished and whether these are
+    all ads. A name gets SNAP_TURN pages per run: what was read so far waits in kv and the next run goes on from there."""
+    key = f"snap_read:{term.lower()}"
+    saved = db.val("SELECT value FROM kv WHERE key=%s", (key,)) or {}
+    ads, n, complete = saved.get("ads", []), saved.get("pages", 0), True
+    turn = n + SNAP_TURN
     cap = SNAP_PAGES if len(term) > 5 else SNAP_PAGES_SHORT
-    complete = True
     try:
         for page, link in snap.pages(term, saved.get("link")):
             stats["pages"] += 1
@@ -787,22 +800,19 @@ def _snap_read(term: str, stats: dict) -> tuple[list[dict], bool] | None:
             ads += page
             if not link:
                 break
-            stray = (n == SNAP_STRAY_PAGES and not any(snap.paid_by(a, term) for a in ads)
-                     and not _snap_apps({snap.store_ids(a) for a in ads}))
-            if stray or n >= cap:
+            if n >= cap or _snap_give_up(term, n, ads):
                 complete = False
                 break
-            if _out_of_time(stats):
-                _kv_put("snap_read", {"term": term, "link": link, "pages": n, "ads": ads})
-                return None
+            if n >= turn or _out_of_time(stats):
+                _kv_put(key, {"term": term, "link": link, "pages": n, "ads": ads})
+                return ads, False, False
     except HttpError as e:
-        if saved and e.status in (400, 404, 410):  # the saved link is too old: read the name from the start
-            db.x("DELETE FROM kv WHERE key='snap_read'")
-            return _snap_read(term, stats)
-        raise
-    if saved:
-        db.x("DELETE FROM kv WHERE key='snap_read'")
-    return ads, complete
+        if not saved or e.status not in (400, 404, 410):
+            raise
+        db.x("DELETE FROM kv WHERE key=%s", (key,))  # the saved link is too old: read the name from the start
+        return _snap_read(term, stats)
+    db.x("DELETE FROM kv WHERE key=%s", (key,))
+    return ads, True, complete
 
 
 def _snap_growth(row: dict, old: dict | None, searched: date | None, complete: bool, today: date) -> None:
@@ -813,27 +823,28 @@ def _snap_growth(row: dict, old: dict | None, searched: date | None, complete: b
         # Views do not go down: a lower sum means that an old ad left the gallery or was not read this time.
         row["impressions"] = max(row["impressions"], old["impressions"] or 0)
         row["last_seen"] = max((d for d in (old["last_seen"], row["last_seen"]) if d), default=None)
-    if not complete:
-        if old:
-            row |= {"ads": max(row["ads"], old["ads"] or 0), "impressions_gain": old["impressions_gain"], "gain_since": old["gain_since"]}
-    else:
+        row |= {"impressions_gain": old["impressions_gain"], "gain_since": old["gain_since"]}
+    if complete:
         before = max((d for d in seen if d < today.isoformat()), default=None)
         if before:
             row |= {"impressions_gain": row["impressions"] - seen[before], "gain_since": date.fromisoformat(before)}
-        elif not old and searched and searched < today and row["first_seen"] and row["first_seen"] >= searched:
+        elif not seen and searched and searched < today and row["first_seen"] and row["first_seen"] >= searched:
             row |= {"impressions_gain": row["impressions"], "gain_since": searched}  # started after the last read
         if row.get("impressions_gain"):
             row["last_seen"] = today
         seen[today.isoformat()] = row["impressions"]
+    elif old:
+        row["ads"] = max(row["ads"], old["ads"] or 0)
     row["raw"]["seen"] = dict(sorted(seen.items())[-SNAP_HISTORY:])
 
 
-def _snap_store(term: str, ads: list[dict], complete: bool, stats: dict) -> None:
-    """Save the videos of tracked games, queue apps we do not know yet and note the search."""
+def _snap_store(term: str, ads: list[dict], finished: bool, complete: bool, stats: dict) -> None:
+    """Save the videos of tracked games and queue apps we do not know yet, also while a long read is not finished. Then
+    note the search."""
     today = datetime.now(timezone.utc).date()
     last = db.q1("SELECT checked_at, complete FROM ad_searches WHERE source=%s AND term=%s", (snap.SOURCE, term.lower()))
     searched = last["checked_at"].astimezone(timezone.utc).date() if last and last["complete"] else None
-    apps = _snap_apps({snap.store_ids(a) for a in ads})
+    apps = _snap_apps(ads)
     stats["paired"] += _snap_pair(ads, apps)
     rows = snap.creatives(ads, today, {r["store_id"]: r["twin"] for r in apps.values() if r["twin"] and not r["store_id"].isdigit()})
     old = {r["source_ad_id"]: r for r in db.q(
@@ -846,7 +857,7 @@ def _snap_store(term: str, ads: list[dict], complete: bool, stats: dict) -> None
     for row in rows:
         ids = {"ios": row["raw"]["ios_app_id"], "android": row["raw"]["android_package_id"]}
         ios, android = apps.get(ids["ios"] or ""), apps.get(ids["android"] or "")
-        if ios or android or snap.paid_by({"paying_advertiser_name": row["advertiser"]}, term):
+        if ios or android or snap.paid_by(row["advertiser"], term):
             for platform, app in (("ios", ios), ("android", android)):
                 if ids[platform] and not app:
                     unknown[platform].add(ids[platform])
@@ -857,6 +868,11 @@ def _snap_store(term: str, ads: list[dict], complete: bool, stats: dict) -> None
         stats["videos"] += _save_creative({**row, "app_id": app_id})
         games.add(app_id)
         matched += row["ads"]
+    queued = sum(_enqueue(platform, sorted(new), "snap_ads", 3) for platform, new in unknown.items())
+    stats["games"] += len(games)
+    stats["queued"] += queued
+    if not finished:
+        return
     db.x("""DELETE FROM ad_creatives WHERE id IN (
               SELECT id FROM (SELECT id, row_number() OVER (PARTITION BY app_id ORDER BY impressions DESC, id) AS n FROM ad_creatives
                               WHERE source=%s AND status='stopped' AND app_id = ANY(%s)) x WHERE n > %s)""",
@@ -864,9 +880,6 @@ def _snap_store(term: str, ads: list[dict], complete: bool, stats: dict) -> None
     if complete:  # the gallery shows 12 months: videos it has not returned for a month are gone from it
         db.x("""DELETE FROM ad_creatives WHERE source=%s AND fetched_at < now() - interval '30 days'
                 AND starts_with(lower(advertiser), %s)""", (snap.SOURCE, term.lower()))
-    queued = sum(_enqueue(platform, sorted(new), "snap_ads", 3) for platform, new in unknown.items())
-    stats["games"] += len(games)
-    stats["queued"] += queued
     # Apps found for the first time are looked up within a day; their ads are saved at the next search.
     again = SNAP_AGAIN["new apps" if queued and not last else "ads" if matched else "none"]
     _snap_note(term, len(ads), matched, complete, again)
@@ -884,25 +897,24 @@ def _snap_note(term: str, found: int, matched: int, complete: bool, days: int, e
      "Snapchat Ads Gallery (official public API, EU ads of the last 12 months): videos, views and playables of tracked "
      "games, searched by studio and publisher name.", stale_after_h=2)
 def snap_ads(limit: int = 250) -> dict:
-    stats: dict = {"searches": 0, "pages": 0, "videos": 0, "games": 0, "queued": 0, "paired": 0}
+    stats: dict = {"searches": 0, "unfinished": 0, "pages": 0, "videos": 0, "games": 0, "queued": 0, "paired": 0}
+    db.x("DELETE FROM kv WHERE starts_with(key, 'snap_read') AND updated_at < now() - interval '12 hours'")  # old page links
+    begun = [r["term"] for r in db.q("SELECT value->>'term' AS term FROM kv WHERE starts_with(key, 'snap_read:') ORDER BY updated_at")]
     due = _snap_due()
-    half_read = db.val("SELECT value->>'term' FROM kv WHERE key='snap_read'")
-    due.sort(key=lambda t: t != half_read)  # a read that was cut off comes first
-    for term in due[:limit]:
+    order = [t for t in begun if t in due][:SNAP_UNFINISHED] + [t for t in due if t not in begun]
+    for term in order[:limit]:
         if _out_of_time(stats):
             break
         try:
-            read = _snap_read(term, stats)
+            ads, finished, complete = _snap_read(term, stats)
         except HttpError as e:
             _errors(stats, f"{term}: {e}")
             if e.status in (400, 404, 422):  # this name is refused: not again before its usual turn
                 _snap_note(term, 0, 0, False, SNAP_AGAIN["none"], str(e)[:300])
                 continue
             break  # down, paused or asking for less: the next run tries again
-        if read is None:
-            break
-        _snap_store(term, *read, stats)
-        stats["searches"] += 1
+        _snap_store(term, ads, finished, complete, stats)
+        stats["searches" if finished else "unfinished"] += 1
     stats["waiting"] = len(due) - stats["searches"]
     return stats
 

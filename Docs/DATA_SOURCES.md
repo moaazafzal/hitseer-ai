@@ -91,12 +91,17 @@ six-hourly jobs by a whole interval. The worker log lists these times (`interval
   from studio accounts, their legal names and the publishers' account names without legal forms (`snap.search_terms`:
   "Dream Games, Ltd." becomes "Dream Games"); too short or too general ones are left out. About 12,600 names.
 - Order: publishers and marked studios, then by turns a studio with a new game in a top 20 (best rank first) and the
-  biggest studios. A name is searched again after 3 days when it had ads of tracked games, after 14 days when it had
-  none, after a day when it advertised apps we did not know (`SNAP_AGAIN`); unknown apps go into the discovery queue.
+  biggest studios. A name is searched again after 3 days when it had ads of tracked games or the studio has such a new
+  game, after 14 days otherwise, after a day when it advertised apps we did not know (`SNAP_AGAIN`); unknown apps go
+  into the discovery queue.
 - Ads are linked to games by App Store id and Play package, never by name. The same video often runs in many ads, so
   `ad_creatives` has one row per video and game: views are summed, `ads` counts them.
-- A name is read to its last page (10 ads each, at most 400 pages, 20 for names of up to 5 letters). When the time is
-  up, the read waits in `kv` (`snap_read`) and the next run goes on with its next page.
+- A name is read to its last page (10 ads each, at most 800 pages, 20 for names of up to 5 letters), but in turns of 40
+  pages per run (`SNAP_TURN`), because single companies have thousands of ads (Easybrain more than 2,500). The videos read
+  so far are saved at once; the rest waits in `kv` (`snap_read:<name>`, for at most 12 hours) and the next run goes on
+  there, with three such names (`SNAP_UNFINISHED`) before the new ones.
+- A name is given up after 5 pages that show only other companies, and after 20 pages without an ad for a tracked app
+  (brands, streaming services). The game page then says how many ads were read and that there are more.
 - The gallery does not say whether an ad is being shown: `ACTIVE` only means not paused. So every complete read keeps the
   day's views (`raw.seen`), and more views than at the check before are the proof (`impressions_gain`, `gain_since`).
 - `ad_searches` keeps when each name was searched and what came back, so a game without ads can say what was checked.

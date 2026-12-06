@@ -9,7 +9,7 @@ every feature's status is in [FEATURE_PARITY.md](FEATURE_PARITY.md).
 | --- | --- |
 | Online | LIVE since 2026-12-06 10:30 CET: <https://hitseer-ai.web.app>, read-only build published by the GitHub Actions workflow `cloud` about once an hour (since 2026-12-06 evening; four times a day before); database as an encrypted dump in the release `db` (key: secret `DB_KEY`, copies in `data/cloud-db-key.txt` and the owner's private companion repository); Firebase Spark, no billing. Nothing runs on the Mac |
 | Full app | <http://127.0.0.1:8710> only when started on a Mac (pause the workflow first, CLOUD.md). The Mac's worker, server and tunnel were stopped on 2026-12-06; its database is an older copy |
-| Tests | 210 offline passed (2026-12-06), 5 live passed (2026-12-05); online version: all 48 pages fine at 320, 390 and 1280 px, live site included |
+| Tests | 214 offline passed (2026-12-06), 5 live passed (2026-12-05); online version: all 48 pages fine at 320, 390 and 1280 px, live site included |
 | Repo | github.com/moaazafzal/hitseer-ai, public since 2026-12-06 (free Actions minutes; no licence, all rights reserved) |
 
 ## Data after the first collection day (22:30)
@@ -42,6 +42,10 @@ every feature's status is in [FEATURE_PARITY.md](FEATURE_PARITY.md).
   - The Ads tab and the Ad Library are new: videos play in the cards, sorting by views, growth or date, filters for start
     date, country, playables. A game without ads says which company names were searched and when. Buttons run the
     same search in the Meta, TikTok, Google and Apple libraries, which programs may not read.
+  - The first cloud run (21:51 UTC) was green but stored no ad: names are searched in order and Easybrain's, with more
+    than 2,500 ads, filled the 7 minutes. A name now gets 40 pages per run, what was read is saved at once, and names
+    that show only other companies or none of our games are given up early (migration 007). Studios with a new game in a
+    top 20 are asked for again every 3 days even without ads.
   - The online Ad Library lists ads of tracked games only. 908 of the 1,318 AdScope captures matched no game (mostly
     novel and shopping apps, some with explicit texts of up to 50,000 characters; 4 MB of the old file).
   - Fixed on the way: iOS and Android listings whose ids differ only in capitals were never joined (Clash of Clans, Candy

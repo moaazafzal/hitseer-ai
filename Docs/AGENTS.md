@@ -219,7 +219,8 @@ point `SCOUT_DATA_DIR` at a temporary folder so they never touch `data/admin-pas
   search matches any part of the payer's name ("King" finds Booking.com), so link ads by store id only and check
   `snap.paid_by` before queueing unknown apps. Its `start_date` / `end_date` filter does not mean "being shown": paused ads
   come back too, and an `ACTIVE` ad can be past its last day. Growth between two complete reads is the only proof.
-  Media links work without their query string; playable pages need it. Greece is `el`.
+  Media links work without their query string; playable pages need it. Greece is `el`. No name may take a whole run: the
+  first cloud run was green and stored nothing, because Easybrain's ads filled its 7 minutes (now `SNAP_TURN`).
 - Two views of a game's ads must agree: `queries.ads(app_id=...)` joins the iOS and Android versions in SQL, `gameAds`
   in `web/src/static.ts` joins two bundles in the browser (each ad is stored with one version, iOS first).
 - The Play details page no longer embeds reviews, so Android reviews stay empty (the code path is kept in case

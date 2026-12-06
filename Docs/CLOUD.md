@@ -64,7 +64,7 @@ The browser does the work the server does in the full app, from exported JSON, s
 - **Lanes** (`scout/cloud.py`), one thread each, so the polite pacing of different sources overlaps instead of adding
   up: `apple_rss` (charts, new apps, reviews), `apple_api` (Lookup enrichment, discovery, studio watch, cross-store
   links), `apple_web` (product pages), `play`, `steam`, `web` (app-ads.txt, εxodus), `snapchat` (ad gallery, about 280
-  requests a run; a studio whose ads do not fit goes on in the next run). Inside a lane the due jobs share the lane's
+  requests a run; long lists of ads are read in turns of 40 pages). Inside a lane the due jobs share the lane's
   remaining time. When they finish early, the lane's queue jobs (`REPEAT`: `apple_enrich`,
   `apple_discovery`, `apple_pages`, `play_refresh`, `play_discovery`, `snap_ads`) run again, at most once a minute, until the
   lane's time is up: in the first run `apple_new_apps` found 3,622 new games while `apple_enrich` had already found
