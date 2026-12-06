@@ -77,6 +77,10 @@ Firebase Hosting launcher page forwards to a Cloudflare quick tunnel (no account
 the tunnel address whenever it changes. Off by default; setup, security and limits in
 [Docs/REMOTE_ACCESS.md](Docs/REMOTE_ACCESS.md).
 
+Open access (`SCOUT_OPEN_ACCESS=true`, on in this install) removes the sign-in page: anyone with the address gets in,
+through the tunnel with member rights only, no API keys, and AI / X-Ray capped per hour
+([details](Docs/REMOTE_ACCESS.md#open-access)).
+
 ```bash
 scripts/remote.sh start      # tunnel up + launcher pointed at it (status | publish | restart | stop)
 scripts/remote.sh publish    # point the launcher at the tunnel again now (the worker checks every 2 minutes)

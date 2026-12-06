@@ -21,6 +21,10 @@ function GlobalSearch() {
   const [open, setOpen] = useState(false);
   const nav = useNavigate();
   const box = useRef<HTMLDivElement>(null);
+  // The placeholder must fit the box: shorter on phones (the box is ~150-220 px wide there).
+  const hint = () => innerWidth < 360 ? "Search games…" : innerWidth < 640 ? "Search games, studios…" : "Search games, studios, publishers…  (⌘K)";
+  const [placeholder, setPlaceholder] = useState(hint);
+  useEffect(() => { const f = () => setPlaceholder(hint()); addEventListener("resize", f); return () => removeEventListener("resize", f); }, []);
   useEffect(() => { const t = setTimeout(() => setDebounced(q.trim()), 250); return () => clearTimeout(t); }, [q]);
   const res = useApi(debounced.length >= 2 ? `/api/search?q=${encodeURIComponent(debounced)}` : null);
   useEffect(() => {
@@ -36,7 +40,7 @@ function GlobalSearch() {
       <input
         value={q} onChange={(e) => { setQ(e.target.value); setOpen(true); }} onFocus={() => setOpen(true)}
         onKeyDown={(e) => { if (e.key === "Enter" && q.trim()) go(`/search?q=${encodeURIComponent(q.trim())}`); }}
-        placeholder="Search games, studios, publishers…  (⌘K)"
+        placeholder={placeholder}
         className="w-full bg-surface-2 border border-line rounded-lg px-3 py-1.5 text-[13px] outline-none focus:border-accent"
       />
       {open && d && (d.apps.length > 0 || d.developers.length > 0 || d.publishers.length > 0) && (
@@ -99,10 +103,10 @@ export function Shell({ user, children }: { user: any; children: ReactNode }) {
             <button className="lg:hidden px-2 py-1 rounded-md border border-line" onClick={() => setMenu(!menu)} aria-label="Menu">☰</button>
             <GlobalSearch />
             <div className="ml-auto flex items-center gap-2 text-[13px]">
-              <Link to="/alerts" className="px-2 py-1 rounded-md hover:bg-surface-2" title="Alerts">🔔{unread.data?.unread ? <span className="ml-1 text-accent font-semibold">{unread.data.unread}</span> : null}</Link>
+              <Link to="/alerts" className="px-2 py-1 rounded-md hover:bg-surface-2 whitespace-nowrap" title="Alerts">🔔{unread.data?.unread ? <span className="ml-1 text-accent font-semibold">{unread.data.unread}</span> : null}</Link>
               <button className="px-2 py-1 rounded-md hover:bg-surface-2" onClick={() => setTheme(theme === "dark" ? "light" : "dark")} title="Toggle dark mode">{theme === "dark" ? "☀︎" : "☾"}</button>
-              <span className="text-ink-2 hidden sm:inline">{user.username} · {user.role}</span>
-              <button className="px-2 py-1 rounded-md hover:bg-surface-2 text-ink-2" onClick={logout}>Log out</button>
+              <span className="text-ink-2 hidden sm:inline" title={user.open ? "Open access: no sign-in (SCOUT_OPEN_ACCESS)" : undefined}>{user.open ? "open access" : user.username} · {user.role}</span>
+              {!user.open && <button className="px-2 py-1 rounded-md hover:bg-surface-2 text-ink-2" onClick={logout}>Log out</button>}
             </div>
           </div>
         </header>

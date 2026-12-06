@@ -167,6 +167,11 @@ point `SCOUT_DATA_DIR` at a temporary folder so they never touch `data/admin-pas
   listens on 127.0.0.1 only and Cloudflare overwrites those headers). Anything that touches files on the Mac or the
   phone must check `is_remote(request)` (see `xray_new`); per-visitor limits use `client_ip(request)`, because
   behind the tunnel every connection comes from 127.0.0.1.
+- Open access (`SCOUT_OPEN_ACCESS`, on in this install): `current_user` makes a session for `OPEN_ACCESS_USER` when
+  there is none, marked `open`; through the tunnel its role is capped at member. New endpoints that cost money or
+  disk (AI, downloads, uploads) call `open_quota(...)`; ones whose effect outlives open access (API keys) call
+  `no_open_remote(...)`. Open sessions are only made through the tunnel or for a loopback Host (DNS rebinding).
+  Tests: `tests/test_open_access.py`.
 - Quick-tunnel addresses change on every cloudflared restart; never hard-code one. The launcher reads
   `endpoint.json`, which `remote_publish` rewrites; `/api/healthz` answers CORS only for `config.REMOTE_ORIGINS`.
 - Agents do not open the Mac to the internet on their own: Claude Code's auto-mode permission check refused

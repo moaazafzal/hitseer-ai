@@ -9,8 +9,8 @@ every feature's status is in [FEATURE_PARITY.md](FEATURE_PARITY.md).
 | --- | --- |
 | Web app | <http://127.0.0.1:8710>, user `admin`, password in `data/admin-password.txt` (change it in Settings) |
 | Processes | worker (29 jobs) and server running in the background (nohup); LaunchAgents written, not installed yet (owner step) |
-| Remote access | LIVE: <https://hitseer-ai.web.app> forwards to the Cloudflare quick tunnel (started 2026-12-06 01:26 CET, nohup, not yet a LaunchAgent); Firebase Spark, no billing |
-| Tests | 144 offline passed, 5 live passed; all 31 page views load in Chrome with no console or API errors |
+| Remote access | LIVE: <https://hitseer-ai.web.app> forwards to the Cloudflare quick tunnel (started 2026-12-06 01:26 CET, nohup, not yet a LaunchAgent); Firebase Spark, no billing. **Open access on**: no sign-in page, anyone with the link gets in (member rights through the tunnel) |
+| Tests | 150 offline passed, 5 live passed; all 31 page views load in Chrome with no console or API errors |
 | Repo | github.com/moaazafzal/hitseer-ai (private) |
 
 ## Data after the first collection day (22:30)
@@ -33,6 +33,15 @@ every feature's status is in [FEATURE_PARITY.md](FEATURE_PARITY.md).
 
 ### 2026-12-06
 
+- **Open access** (owner: "disable the login panel it should open directly"): `SCOUT_OPEN_ACCESS=true` gives every
+  visitor a session for the admin account without a sign-in page. Guardrails because the link is public: through the
+  tunnel at most member rights (no jobs, no team), no API keys, AI runs (30/h) and X-Ray requests (6/h) capped for
+  all tunnel visitors together, folder paths hidden; CSRF still on every write; no open session for a non-loopback
+  Host without Cloudflare headers (DNS rebinding). Switching it off ends open sessions at once. UI: no Log out button,
+  header says "open access · role"; writes fetch a new CSRF token once when the session was renewed. Also: the alert
+  count no longer wraps under the bell and the search hint is shorter on phones (fits at 320/390/1280 px). 6 new
+  tests. One full test run had 1 failure and 13 errors while the database was busy (73 s instead of 20 s); the next
+  three runs passed, cause not found.
 - **Remote access live.** Owner: "do it by yourself so it should work on hitseer-ai.web.app". With that explicit
   instruction `scripts/remote.sh start` ran (the two earlier tries were refused by Claude Code's permission check),
   started the tunnel and published its address. Checked in headless Chrome: launcher forwards a deep link with its
@@ -120,8 +129,8 @@ every feature's status is in [FEATURE_PARITY.md](FEATURE_PARITY.md).
 
 ## Open
 
-1. Owner: change the admin password before sharing <https://hitseer-ai.web.app> and give each person an account
-   ([REMOTE_ACCESS.md](REMOTE_ACCESS.md)); keep the Mac awake. Then `scripts/install-launchd.sh install` (worker,
+1. Owner: open access is on, so anyone with <https://hitseer-ai.web.app> gets in; switch it off in `.env` when that is
+   no longer wanted ([REMOTE_ACCESS.md](REMOTE_ACCESS.md#open-access)); keep the Mac awake. Then `scripts/install-launchd.sh install` (worker,
    server and tunnel start at login and restart on crash); until then run `scripts/remote.sh start` after a restart.
 2. Owner: free tokens for Meta Ad Library, εxodus, Steam (see README).
 3. Review Movers / Opportunities once 7-14 days of history exist (Movers already works on hours of history).

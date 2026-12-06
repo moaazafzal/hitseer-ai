@@ -160,5 +160,13 @@ FIREBASE_BIN = _env("SCOUT_FIREBASE_BIN", "/opt/homebrew/bin/firebase")
 REMOTE_ORIGINS = [o.strip() for o in _env("SCOUT_REMOTE_ORIGINS", "").split(",") if o.strip()] or (
     [f"https://{FIREBASE_PROJECT}.web.app", f"https://{FIREBASE_PROJECT}.firebaseapp.com"] if FIREBASE_PROJECT else [])
 
+# --- open access: no sign-in page; every visitor uses OPEN_ACCESS_USER's account (Docs/REMOTE_ACCESS.md) ---
+# Through the tunnel the account never has more than member rights (no jobs, no team, no API keys), and AI runs and
+# X-Ray requests are capped per hour for all tunnel visitors together. On the Mac itself the account keeps its role.
+OPEN_ACCESS = _env("SCOUT_OPEN_ACCESS", "false").lower() == "true"
+OPEN_ACCESS_USER = _env("SCOUT_OPEN_ACCESS_USER", "admin")
+OPEN_AI_PER_HOUR = _int("SCOUT_OPEN_AI_PER_HOUR", 30)
+OPEN_XRAY_PER_HOUR = _int("SCOUT_OPEN_XRAY_PER_HOUR", 6)
+
 for _d in (DATA_DIR, BACKUP_DIR, XRAY_DIR, LOG_DIR, AI_WORKSPACE):
     _d.mkdir(parents=True, exist_ok=True)

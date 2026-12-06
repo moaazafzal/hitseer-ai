@@ -130,6 +130,29 @@ LOGIN_MAX_PER_VISITOR = 8   # failed logins per visitor (IP) per window
 LOGIN_MAX_REMOTE = 40       # all remote visitors together: a distributed guess stays slow
 
 
+LOOPBACK_HOSTS = {"127.0.0.1", "localhost", "[::1]"}
+_open_use: dict[str, list[float]] = defaultdict(list)
+
+
+def _loopback_host(request: Request) -> bool:
+    host = (request.headers.get("host") or "").strip().lower()
+    name = host.split("]")[0] + "]" if host.startswith("[") else host.rsplit(":", 1)[0]
+    return name in LOOPBACK_HOSTS
+
+
+def _open_session(request: Request) -> dict | None:
+    """Open access (SCOUT_OPEN_ACCESS): a visitor without a session gets one for the open-access account, without a
+    sign-in page. Only through the tunnel (Cloudflare headers) or with a loopback Host header: a page that rebinds its
+    own domain to 127.0.0.1 (DNS rebinding) gets no session, so it cannot reach the Mac-side account."""
+    if not config.OPEN_ACCESS or not (is_remote(request) or _loopback_host(request)):
+        return None
+    u = db.q1("SELECT id, username, role FROM users WHERE username=%s", (config.OPEN_ACCESS_USER,))
+    if u:
+        request.session.clear()
+        request.session.update({"uid": u["id"], "csrf": secrets.token_urlsafe(24), "open": True})
+    return u
+
+
 def current_user(request: Request) -> dict:
     key = request.headers.get("x-api-key")
     if key:
@@ -137,16 +160,40 @@ def current_user(request: Request) -> dict:
         if not u:
             raise HTTPException(401, "invalid API key")
         return u
+    if request.session.get("open") and not config.OPEN_ACCESS:
+        request.session.clear()  # open access was switched off: its sessions end at once
     uid = request.session.get("uid")
-    if not uid:
-        raise HTTPException(401, "login required")
-    u = db.q1("SELECT id, username, role FROM users WHERE id=%s", (uid,))
+    u = db.q1("SELECT id, username, role FROM users WHERE id=%s", (uid,)) if uid else None
     if not u:
         request.session.clear()
-        raise HTTPException(401, "login required")
+        u = _open_session(request)
+        if not u:
+            raise HTTPException(401, "login required")
+    if request.session.get("open"):
+        u = {**u, "open": True}
+        if is_remote(request) and ROLE_RANK.get(u["role"], -1) > ROLE_RANK["member"]:
+            u["role"] = "member"  # through the tunnel open access never has admin rights
     if request.method in UNSAFE and request.headers.get("x-csrf-token") != request.session.get("csrf"):
         raise HTTPException(403, "missing or wrong X-CSRF-Token header")
     return u
+
+
+def open_quota(request: Request, user: dict, what: str, per_hour: int) -> None:
+    """Open access through the tunnel: cap AI runs and X-Ray requests per hour for all tunnel visitors together, so
+    someone who finds the link cannot use up the owner's Claude plan or the Mac's disk. The Mac itself is not capped."""
+    if not (user.get("open") and is_remote(request)):
+        return
+    now = time.time()
+    used = _open_use[what] = [t for t in _open_use[what] if now - t < 3600]
+    if len(used) >= per_hour:
+        raise HTTPException(429, f"open access allows {per_hour} {what} an hour through the internet; "
+                                 "try again later or use the Mac")
+    used.append(now)
+
+
+def no_open_remote(request: Request, user: dict, what: str) -> None:
+    if user.get("open") and is_remote(request):
+        raise HTTPException(403, f"{what} only on the Mac itself while open access is on")
 
 
 def role(minimum: str):
@@ -194,7 +241,8 @@ def logout(request: Request):
 
 @app.get("/api/auth/me")
 def me(request: Request, user: dict = Depends(current_user)):
-    return ok({**{k: user[k] for k in ("id", "username", "role")}, "csrf": request.session.get("csrf")})
+    return ok({**{k: user[k] for k in ("id", "username", "role")}, "csrf": request.session.get("csrf"),
+               "open": bool(user.get("open"))})
 
 
 class PasswordChange(BaseModel):
@@ -608,6 +656,7 @@ def xray_get(report_id: int, user: dict = Depends(viewer)):
 def xray_new(request: Request, target: str = Form(""), source: str = Form("path"), dna: bool = Form(False),
              file: UploadFile | None = File(None), user: dict = Depends(member)):
     from .. import xray
+    open_quota(request, user, "X-Ray requests", config.OPEN_XRAY_PER_HOUR)
     uploading = file is not None and bool(file.filename)
     if is_remote(request) and not uploading and source in ("path", "adb"):
         raise HTTPException(403, "files on the Mac and the phone (adb) can only be used on the Mac itself; "
@@ -825,14 +874,16 @@ def ai_status(user: dict = Depends(viewer)):
 
 
 @app.post("/api/ai/ask")
-def ai_ask(body: Ask, user: dict = Depends(member)):
+def ai_ask(body: Ask, request: Request, user: dict = Depends(member)):
     from ..ai import tasks
+    open_quota(request, user, "AI runs", config.OPEN_AI_PER_HOUR)
     return ok(tasks.ask(body.question, user["id"]))
 
 
 @app.post("/api/ai/ideas")
-def ai_ideas(body: IdeasIn, user: dict = Depends(member)):
+def ai_ideas(body: IdeasIn, request: Request, user: dict = Depends(member)):
     from ..ai import tasks
+    open_quota(request, user, "AI runs", config.OPEN_AI_PER_HOUR)
     res = tasks.generate_ideas(body.focus, body.platform, body.count, body.constraints, user["id"])
     res["ideas"] = db.q("SELECT * FROM ideas WHERE id = ANY(%s) ORDER BY id", (res.get("idea_ids") or [0],))
     return ok(res)
@@ -859,8 +910,9 @@ def ai_idea_update(idea_id: int, body: IdeaFlags, user: dict = Depends(member)):
 
 
 @app.post("/api/ai/ideas/{idea_id}/gdd")
-def ai_gdd(idea_id: int, user: dict = Depends(member)):
+def ai_gdd(idea_id: int, request: Request, user: dict = Depends(member)):
     from ..ai import tasks
+    open_quota(request, user, "AI runs", config.OPEN_AI_PER_HOUR)
     try:
         return ok(tasks.gdd(idea_id, user["id"]))
     except ValueError as e:
@@ -868,8 +920,9 @@ def ai_gdd(idea_id: int, user: dict = Depends(member)):
 
 
 @app.post("/api/ai/art-style")
-def ai_art(body: ArtIn, user: dict = Depends(member)):
+def ai_art(body: ArtIn, request: Request, user: dict = Depends(member)):
     from ..ai import tasks
+    open_quota(request, user, "AI runs", config.OPEN_AI_PER_HOUR)
     try:
         return ok(tasks.art_style(body.app_id, user["id"]))
     except ValueError as e:
@@ -962,20 +1015,24 @@ def keys(user: dict = Depends(viewer)):
 
 
 @app.post("/api/keys")
-def key_add(body: KeyIn, user: dict = Depends(member)):
+def key_add(body: KeyIn, request: Request, user: dict = Depends(member)):
+    no_open_remote(request, user, "API keys are made")  # a key would outlive open access
     return ok({"key": auth.create_api_key(user["id"], body.name), "note": "Shown once. Send it as the X-API-Key header."})
 
 
 @app.delete("/api/keys/{kid}")
-def key_revoke(kid: int, user: dict = Depends(member)):
+def key_revoke(kid: int, request: Request, user: dict = Depends(member)):
+    no_open_remote(request, user, "API keys are revoked")
     db.x("UPDATE api_keys SET revoked_at=now() WHERE id=%s AND user_id=%s", (kid, user["id"]))
     return ok({"ok": True})
 
 
 @app.get("/api/admin/settings")
-def settings(user: dict = Depends(viewer)):
+def settings(request: Request, user: dict = Depends(viewer)):
+    def path(p: Any) -> str:  # folder names on the Mac include the owner's account name: not shown over the tunnel
+        return "(on the Mac)" if is_remote(request) else str(p)
     return ok({
-        "database": db.url().split("@")[-1], "data_dir": str(config.DATA_DIR), "host": config.HOST, "port": config.PORT,
+        "database": db.url().split("@")[-1], "data_dir": path(config.DATA_DIR), "host": config.HOST, "port": config.PORT,
         "user_agent": config.USER_AGENT, "disk_guard_gb": config.DISK_MIN_FREE_GB,
         "apple": {"chart_countries_full": config.APPLE_CHART_COUNTRIES_FULL, "chart_countries_basic": config.APPLE_CHART_COUNTRIES_BASIC,
                   "hourly": config.APPLE_HOURLY_COUNTRIES, "new_app_storefronts": len(config.APPLE_NEW_APP_COUNTRIES),
@@ -984,8 +1041,8 @@ def settings(user: dict = Depends(viewer)):
                  "daily_detail_budget": config.PLAY_DAILY_DETAIL_BUDGET, "discovery_budget": config.PLAY_DISCOVERY_BUDGET},
         "tokens": {"meta": bool(config.META_ACCESS_TOKEN), "exodus": bool(config.EXODUS_TOKEN), "steam_key": bool(config.STEAM_API_KEY)},
         "ai": {"provider": config.AI_PROVIDER, "model": config.CLAUDE_MODEL or "Claude Code default",
-               "daily_digest": config.AI_DAILY_DIGEST, "workspace": str(config.AI_WORKSPACE)},
-        "xray": {"extractor": str(config.EXTRACTOR_DIR), "keep_apk": config.XRAY_KEEP_APK, "adb": config.ADB_PATH},
+               "daily_digest": config.AI_DAILY_DIGEST, "workspace": path(config.AI_WORKSPACE)},
+        "xray": {"extractor": path(config.EXTRACTOR_DIR), "keep_apk": config.XRAY_KEEP_APK, "adb": path(config.ADB_PATH)},
         "edit_hint": "Change settings in .env (see .env.example), then restart the worker and server.",
     })
 

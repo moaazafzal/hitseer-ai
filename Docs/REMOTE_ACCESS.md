@@ -1,7 +1,8 @@
 # Remote access (Firebase launcher + Cloudflare tunnel)
 
 This install: Firebase project `hitseer-ai` (Spark plan, owner's Google account), launcher at
-<https://hitseer-ai.web.app>. Live since 2026-12-06 01:26 CET (see Status below).
+<https://hitseer-ai.web.app>. Live since 2026-12-06 01:26 CET, with [open access](#open-access) (no sign-in page) since
+02:20 CET (see Status below).
 
 HitSeer AI runs on the owner's Mac: database, worker, X-Ray and AI all need it. Remote access lets the team open it
 from anywhere at one fixed address without moving anything to a paid server.
@@ -57,9 +58,32 @@ The deploy copy is built in `data/firebase/` (never committed). cloudflared repo
    tunnel as LaunchAgents).
 7. Check: `scripts/remote.sh status`, then open `https://<project-id>.web.app` from a phone on mobile data.
 
+## Open access
+
+`SCOUT_OPEN_ACCESS=true` in `.env` (on in this install since 2026-12-06, owner: "disable the login panel, it should
+open directly") removes the sign-in page: every visitor gets a session for the account in `SCOUT_OPEN_ACCESS_USER`
+(default `admin`) on the first request. **Anyone who has or finds the launcher address can use the app.**
+
+| | On the Mac (127.0.0.1) | Through the tunnel |
+| --- | --- | --- |
+| Rights | the account's own role (admin) | at most `member`: everything except running jobs and managing the team |
+| API keys | can be made and revoked | refused (a key would still work after open access is switched off) |
+| AI runs | no cap | `SCOUT_OPEN_AI_PER_HOUR` (30) an hour for all tunnel visitors together (they use the owner's Claude plan) |
+| X-Ray | as before | `SCOUT_OPEN_XRAY_PER_HOUR` (6) requests an hour together; Mac files and adb stay refused; disk guard |
+| Settings page | full paths | folder paths shown as "(on the Mac)" (they contain the Mac's account name) |
+
+Still in force: CSRF tokens on every write (another site cannot post through someone's open session), security
+headers, HSTS. A page that rebinds its own domain to 127.0.0.1 (DNS rebinding) gets no session: open sessions are only
+made through the tunnel or for a loopback `Host` header. The header shows "open access · <role>" and has no Log out
+button.
+
+Switching it off: `SCOUT_OPEN_ACCESS=false` (or delete the line), restart the server. Every open session ends at its
+next request and the sign-in page is back; then change the admin password if the link was shared widely.
+
 ## Security
 
-The sign-in page is reachable by anyone who has the address. What protects the rest:
+With open access on, see above: the app itself is open. With it off, the sign-in page is reachable by anyone who has
+the address, and this protects the rest:
 
 - Every page and API call needs a session (or an API key); writes also need the CSRF token.
 - Failed sign-ins are limited per visitor (Cloudflare's client IP, 8 per 5 minutes) and for all remote visitors
@@ -95,12 +119,15 @@ remove accounts that are no longer needed.
 - Tunnel started 2026-12-06 01:26 CET by the agent with `scripts/remote.sh start` after the owner told it to ("do it
   by yourself"); two earlier tries without that explicit instruction were refused by Claude Code's auto-mode
   permission check. It runs as a nohup process (`data/tunnel.pid`), not as a LaunchAgent, so it stops on reboot.
-- Verified end to end: the launcher's `endpoint.json` has the tunnel address; a deep link on the launcher forwards to
+- Open access switched on at 02:20 CET (`SCOUT_OPEN_ACCESS=true`, server restarted). Checked in headless Chrome at
+  1280 and 390 px: the launcher lands on Overview with no sign-in page, header "open access · member", no Log out,
+  no Team tab, 0 console errors; curl through the tunnel: role member, `/api/admin/users` 403, API key 403, paths
+  hidden in Settings. The launcher's footer now says "Private tool." (no "Sign-in required").
+- Verified end to end before that: the launcher's `endpoint.json` has the tunnel address; a deep link on the launcher forwards to
   the same path on the tunnel; sign-in works there with a `Secure` + `HttpOnly` cookie; Overview loads with data;
   HSTS and the launcher-only CORS on `/api/healthz` are sent; `/api/openapi.json` is 404 and the API is 401 without a
   session. The worker's `remote_publish` job sees the same address and does not redeploy.
-- Still the owner's: change the admin password before sharing the link, give each person an account, keep the Mac
-  awake, and `scripts/install-launchd.sh install` so worker, server and tunnel come back after a reboot (until then,
+- Still the owner's: keep the Mac awake, and `scripts/install-launchd.sh install` so worker, server and tunnel come back after a reboot (until then,
   run `scripts/remote.sh start` after every restart).
 
 ## Turning it off

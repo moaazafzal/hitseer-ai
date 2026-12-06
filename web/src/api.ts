@@ -7,7 +7,7 @@ export class ApiError extends Error {
   constructor(status: number, message: string) { super(message); this.status = status; }
 }
 
-export async function api<T = any>(path: string, opts: { method?: string; body?: unknown; form?: FormData } = {}): Promise<T> {
+export async function api<T = any>(path: string, opts: { method?: string; body?: unknown; form?: FormData } = {}, retried = false): Promise<T> {
   const method = opts.method || (opts.body || opts.form ? "POST" : "GET");
   const headers: Record<string, string> = {};
   if (method !== "GET") headers["X-CSRF-Token"] = csrf;
@@ -19,6 +19,10 @@ export async function api<T = any>(path: string, opts: { method?: string; body?:
   const text = await r.text();
   let data: any = null;
   try { data = text ? JSON.parse(text) : null; } catch { data = text; }
+  if (r.status === 403 && method !== "GET" && !retried && String(data?.detail || "").includes("X-CSRF-Token")) {
+    // The session was renewed (open access, or an expired cookie): fetch its token once and send the write again.
+    try { setCsrf((await api<any>("/api/auth/me")).csrf); return await api<T>(path, opts, true); } catch { /* report the 403 */ }
+  }
   if (!r.ok) throw new ApiError(r.status, (data && (data.detail || data.error)) ? String(typeof data.detail === "string" ? data.detail : JSON.stringify(data.detail || data.error)) : `HTTP ${r.status}`);
   return data as T;
 }

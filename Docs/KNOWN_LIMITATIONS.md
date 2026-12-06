@@ -70,8 +70,9 @@ showing invented data.
   role keeps the AI from writing; it is not a defence against local users.
 - **Bound to 127.0.0.1.** Remote access goes only through the Cloudflare tunnel and the Firebase launcher
   ([REMOTE_ACCESS.md](REMOTE_ACCESS.md)); do not bind the server to another address. SSO / SAML is not built.
-- **Remote access depends on the Mac and a quick tunnel.** The sign-in page is public to anyone with the address
-  (sign-ins are rate-limited). Quick tunnels have no uptime guarantee and Cloudflare means them for testing; their
+- **Remote access depends on the Mac and a quick tunnel.** With open access on (this install since 2026-12-06) the
+  app is open to anyone with the address (member rights, AI and X-Ray capped per hour); with it off, the sign-in
+  page is public to anyone with the address (sign-ins are rate-limited). Quick tunnels have no uptime guarantee and Cloudflare means them for testing; their
   address changes on every restart and the launcher catches up within about 2 minutes. Uploads through the tunnel
   are capped at 100 MB. API docs and X-Ray of Mac files or adb are local-only.
 - **AI depends on the Claude Code login.** If the CLI is logged out or rate-limited, AI runs are stored as failed or
