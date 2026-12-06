@@ -52,8 +52,9 @@ The browser does the work the server does in the full app, from exported JSON, s
 ## Schedule, budget and what runs
 
 - **When:** cron `17 * * * *` (every hour at :17 UTC). GitHub starts scheduled runs late under load and skips some:
-  on 2026-12-06, still six-hourly, the 12:17 run started at 15:45 and the 06:17 and 18:17 runs never started. The
-  next run catches up. `SCOUT_CLOUD_EVERY_H` in the workflow must match the cron (hours between runs).
+  on 2026-12-06, still six-hourly, the 06:17 run never started, the 12:17 run started at 15:45 and the 18:17 run had
+  not started half an hour later (the workflow was then paused for the switch to hourly runs). The next run catches
+  up. `SCOUT_CLOUD_EVERY_H` in the workflow must match the cron (hours between runs).
 - **How long:** collection 7 minutes in six lanes at once, then up to 2 minutes of analysis; with restore, save,
   build and deploy the first full run took 9 minutes (2026-12-06; restore 20 s, save 10 s, build and export 25 s,
   deploy 40 s). `timeout-minutes: 35`. Runs never overlap (`concurrency: cloud`).

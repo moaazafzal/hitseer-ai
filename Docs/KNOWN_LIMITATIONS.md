@@ -71,7 +71,7 @@ Details in [CLOUD.md](CLOUD.md).
   from nowhere). Only market data is exported; private tables never are.
 - **About one update an hour**, each a 7-minute collection window (about 2.8 hours of collection a day, less than
   the Mac's worker ran); daily charts, new-app feeds and reviews spread their cycle over several runs. GitHub may
-  start scheduled runs late or skip some (on 2026-12-06 one run started 3.5 hours late and two never started).
+  start scheduled runs late or skip some (on 2026-12-06 one run never started and one started 3.5 hours late).
 - **GitHub's rules for a public repository.** Actions minutes are free, but only for work on this project (build,
   test, publish), so the workflow must stay a short hourly run, never a nonstop service. GitHub pauses the schedule
   after 60 days without activity; the workflow commits an empty change after 45 quiet days. Everything in the
