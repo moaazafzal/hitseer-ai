@@ -1,0 +1,100 @@
+"""Page check for the online version (Docs/CLOUD.md) in headless Chrome, served like Firebase Hosting does.
+
+    (cd web && npm run build:static)
+    .venv/bin/python -m scout export-static /tmp/site-data
+    .venv/bin/python scripts/online_check.py web/dist-static /tmp/site-data [/tmp/shots]
+
+Every page at phone and desktop width: no script errors, no error boxes, no spinner left. Exit code 1 on problems.
+"""
+from __future__ import annotations
+
+import http.server
+import json
+import os
+import socket
+import sys
+import threading
+from pathlib import Path
+
+from playwright.sync_api import sync_playwright
+
+
+def serve(site: Path, data: Path) -> str:
+    """Files first, then index.html for every other path (the SPA rewrite in deploy/cloud/firebase.json)."""
+
+    class Handler(http.server.SimpleHTTPRequestHandler):
+        def translate_path(self, path: str) -> str:
+            path = path.split("?")[0]
+            if path.startswith("/data/"):
+                return str(data / path[len("/data/"):])
+            return str(site / path.lstrip("/"))
+
+        def send_head(self):
+            if not os.path.isfile(self.translate_path(self.path)):
+                self.path = "/index.html"
+            return super().send_head()
+
+        def log_message(self, *a):
+            pass
+
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        port = s.getsockname()[1]
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", port), Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    return f"http://127.0.0.1:{port}"
+
+
+def pages(data: Path) -> list[str]:
+    apps = json.loads((data / "apps.json").read_text())
+    rows = [dict(zip(apps["fields"], r)) for r in apps["rows"]]
+    ios = next((r for r in rows if r["platform"] == "ios" and r["best_rank"]), rows[0])
+    android = next((r for r in rows if r["platform"] == "android"), rows[0])
+    pubs = json.loads((data / "publishers.json").read_text())
+    xray = json.loads((data / "xray.json").read_text())["items"]
+    ideas = json.loads((data / "ideas.json").read_text())
+    out = ["/", "/radar", "/new", "/new?days=upcoming", "/updates", "/charts", "/charts?platform=steam", "/movers",
+           "/movers?days=6h", "/movers?tab=installs", "/showcase", "/search", "/search?q=puzzle", f"/apps/{ios['id']}",
+           f"/apps/{android['id']}", f"/apps/{ios['platform']}/{ios['store_id']}", f"/compare?ids={ios['id']},{android['id']}",
+           "/studios", f"/studios/{ios['developer_id']}", "/publishers", "/transfers", "/pulse", "/opportunities",
+           "/tags", "/steam", "/ads", "/xray", "/ideas", "/health", "/ai", "/lists", "/saved", "/alerts", "/settings"]
+    out += [f"/publishers/{pubs[0]['slug']}"] if pubs else []
+    out += [f"/xray/{xray[0]['id']}"] if xray else []
+    out += [f"/ideas/{ideas[0]['id']}"] if ideas else []
+    return out
+
+
+def main() -> int:
+    site, data = Path(sys.argv[1]), Path(sys.argv[2])
+    shots = Path(sys.argv[3]) if len(sys.argv) > 3 else None
+    if shots:
+        shots.mkdir(parents=True, exist_ok=True)
+    base = serve(site, data)
+    problems = []
+    with sync_playwright() as p:
+        browser = p.chromium.launch(channel="chrome", headless=True)
+        for width in (390, 1280):
+            page = browser.new_context(viewport={"width": width, "height": 900}).new_page()
+            errs: list[str] = []
+            page.on("pageerror", lambda e: errs.append(f"page error: {e}"))
+            page.on("console", lambda m: errs.append(f"console: {m.text}")
+                    if m.type == "error" and "Failed to load resource" not in m.text else None)
+            for path in pages(data):
+                errs.clear()
+                page.goto(base + path, wait_until="networkidle")
+                page.wait_for_timeout(300)
+                boxes = [t for t in page.locator("div.text-bad").all_inner_texts() if t.strip()]
+                spinning = page.locator(".animate-spin").count()
+                if errs or boxes or spinning or not page.locator("main").count():
+                    problems.append({"width": width, "page": path, "errors": errs[:3], "boxes": boxes[:3], "spinner": spinning})
+                if shots:
+                    name = path.strip("/").replace("/", "_").replace("?", "_").replace("=", "-") or "home"
+                    page.screenshot(path=str(shots / f"{width}-{name}.png"))
+            page.context.close()
+        browser.close()
+    print(json.dumps(problems, indent=1) if problems else f"all pages fine at 390 and 1280 px ({len(pages(data))} pages)")
+    return 1 if problems else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

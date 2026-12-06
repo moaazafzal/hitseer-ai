@@ -1,0 +1,92 @@
+# The cloud version (Docs/CLOUD.md): about four times a day this workflow restores the database from the private
+# release "db", collects for a fixed time budget, saves the database again and publishes the read-only website
+# to Firebase Hosting (https://hitseer-ai.web.app). Nothing runs on the Mac.
+name: cloud
+
+on:
+  schedule:
+    - cron: "17 0,6,12,18 * * *" # UTC; GitHub may start scheduled runs a few minutes late
+  workflow_dispatch:
+    inputs:
+      budget:
+        description: Collection minutes
+        default: "7"
+      publish_only:
+        description: Skip collection, publish the saved data
+        type: boolean
+        default: false
+
+concurrency:
+  group: cloud
+  cancel-in-progress: false
+
+permissions:
+  contents: write # the database dump is a release asset
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    env:
+      GH_TOKEN: ${{ github.token }}
+      SCOUT_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/aquascout
+      SCOUT_AI_PROVIDER: none
+      SCOUT_AI_DAILY_DIGEST: "false"
+      SCOUT_MACOS_NOTIFICATIONS: "false"
+      SCOUT_REMOTE_ENABLED: "false"
+      SCOUT_OPEN_ACCESS: "false"
+      SCOUT_APPLE_ENRICH_PER_RUN: "6000"
+      SCOUT_DB_POOL_MAX: "30"
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Start Postgres 17
+        run: |
+          docker run -d --name pg -e POSTGRES_PASSWORD=postgres -p 5432:5432 postgres:17 \
+            -c fsync=off -c synchronous_commit=off -c full_page_writes=off
+          for i in $(seq 1 60); do docker exec pg pg_isready -U postgres -q && break; sleep 1; done
+
+      - name: Restore the database
+        id: restore
+        run: deploy/cloud/db.sh restore
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+          cache: pip
+          cache-dependency-path: pyproject.toml
+
+      - name: Install
+        run: pip install .
+
+      - name: Collect
+        if: ${{ !inputs.publish_only }}
+        run: python -m scout cloud-run --budget "${{ inputs.budget || '7' }}" --analyze 2
+
+      - name: Save the database
+        if: ${{ !cancelled() && steps.restore.outcome == 'success' && !inputs.publish_only }}
+        run: deploy/cloud/db.sh save
+
+      - uses: actions/setup-node@v4
+        if: ${{ !cancelled() && steps.restore.outcome == 'success' }}
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Build the website
+        if: ${{ !cancelled() && steps.restore.outcome == 'success' }}
+        run: |
+          (cd web && npm ci --no-audit --no-fund && npm run build:static)
+          rm -rf deploy/cloud/site
+          cp -R web/dist-static deploy/cloud/site
+          python -m scout export-static deploy/cloud/site/data
+
+      - name: Publish
+        if: ${{ !cancelled() && steps.restore.outcome == 'success' }}
+        uses: FirebaseExtended/action-hosting-deploy@v0
+        with:
+          firebaseServiceAccount: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          projectId: hitseer-ai
+          channelId: live
+          entryPoint: deploy/cloud

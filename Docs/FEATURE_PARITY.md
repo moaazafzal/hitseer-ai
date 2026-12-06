@@ -6,6 +6,10 @@ premium screens were not inspected, so parity is with the public description.
 
 Status checked on 2026-12-05 against the running system with real data (first collection day).
 
+The statuses are for the full app. The online version at <https://hitseer-ai.web.app> (since 2026-12-06, no Mac)
+offers every read feature; AI, new X-Ray scans, workspace features (watchlists, saved searches, alerts, edits),
+exports, the REST API and MCP need the full app on a Mac ([CLOUD.md](CLOUD.md#what-works-online)).
+
 | Status | Meaning |
 | --- | --- |
 | **DONE** | Works now on real collected data; covered by tests or checked in the running app |

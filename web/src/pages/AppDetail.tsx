@@ -2,6 +2,7 @@ import { useMemo, useState } from "react";
 import { Link, Navigate, useNavigate, useParams } from "react-router-dom";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { api } from "../api";
+import { STATIC } from "../brand";
 import { Chart } from "../components/Chart";
 import { PreviewVideo } from "../components/Video";
 import { AddToList, AppTable, Badge, Button, Card, Empty, ErrorBox, Icon, Input, KV, Markdown, Notice, Page, PlatformBadge, Spinner, Tabs, ago, fmtDate, fmtDateTime, fmtInt, tagLabel, useApi } from "../components/ui";
@@ -30,7 +31,7 @@ function History({ id, platform }: { id: number; platform: string }) {
       }),
     }));
     return {
-      x, rx: rx.map((t) => t.replace("T", " ") + "h"), rankSeries, moreRanks: keys.length - top.length,
+      x, rx: rx.map((t) => (t.includes("T") ? t.replace("T", " ") + "h" : t)), rankSeries, moreRanks: keys.length - top.length + (q.data.more_ranks || 0),
       installs: d.some((r) => r.installs_exact) ? [{ name: "Installs", data: d.map((r) => r.installs_exact ?? null) }] : null,
       ratings: [{ name: "Ratings", data: d.map((r) => r.rating_count ?? null) }],
       rating: [{ name: "Average rating", data: d.map((r) => (r.rating ? Number(Number(r.rating).toFixed(3)) : null)) }],
@@ -45,7 +46,7 @@ function History({ id, platform }: { id: number; platform: string }) {
       {few && <div className="lg:col-span-2"><Notice>Only {data.x.length} daily snapshot so far. Lines appear from the second day; points are stored every day from now on.</Notice></div>}
       {platform === "android" && <Card title="Installs (exact Google Play counter)">{data.installs ? <Chart x={data.x} series={data.installs} area /> : <Empty title="No install counter yet" />}</Card>}
       <Card title="Chart rank" actions={data.moreRanks > 0 ? <span className="text-[12px] text-ink-2">+{data.moreRanks} more charts in the table</span> : null}>
-        {data.rankSeries.length ? <Chart x={data.rx} series={data.rankSeries} invertY /> : <Empty title="Not seen in a tracked chart in the last year" />}
+        {data.rankSeries.length ? <Chart x={data.rx} series={data.rankSeries} invertY /> : <Empty title={STATIC ? "Not seen in a tracked top chart in the last 30 days" : "Not seen in a tracked chart in the last year"} />}
       </Card>
       <Card title="Ratings count"><Chart x={data.x} series={data.ratings} /></Card>
       <Card title="Average rating"><Chart x={data.x} series={data.rating} integer={false} /></Card>
@@ -148,15 +149,15 @@ function TagEditor({ app }: { app: any }) {
         {(app.tags || []).map((t: string) => (
           <span key={t} className="inline-flex items-center gap-1 rounded-md bg-surface-2 px-1.5 py-0.5 text-[12px]" title={`source: ${src(t)}`}>
             <Link to={`/search?tags=${t}`}>{tagLabel(t)}</Link>
-            <button className="text-ink-2 hover:text-bad" onClick={() => m.mutate({ remove: [t] })} title="Remove tag">×</button>
+            {!STATIC && <button className="text-ink-2 hover:text-bad" onClick={() => m.mutate({ remove: [t] })} title="Remove tag">×</button>}
           </span>
         ))}
       </div>
-      <form className="flex gap-1" onSubmit={(e) => { e.preventDefault(); if (add) m.mutate({ add: [add] }); }}>
+      {!STATIC && <form className="flex gap-1" onSubmit={(e) => { e.preventDefault(); if (add) m.mutate({ add: [add] }); }}>
         <Input list="tag-list" placeholder="Add tag" value={add} onChange={(e) => setAdd(e.target.value)} className="w-40" />
         <datalist id="tag-list">{(catalog.data?.tags || []).map((t: any) => <option key={t.slug} value={t.slug}>{t.name}</option>)}</datalist>
         <Button small type="submit">Add</Button>
-      </form>
+      </form>}
       {m.error && <div className="text-bad text-[12px]">{String((m.error as any).message)}</div>}
     </div>
   );
@@ -186,7 +187,7 @@ export function AppDetail() {
         {a.counterpart && <Link to={`/apps/${a.counterpart.id}`} className="text-[13px] px-3 py-1.5 rounded-lg border border-line hover:bg-surface-2">{a.counterpart.platform === "ios" ? "iOS" : "Android"} version →</Link>}
         <Button onClick={() => nav(`/compare?ids=${a.id}`)}>＋ Compare</Button>
         <AddToList appId={a.id} />
-        <Button onClick={() => refresh.mutate()} disabled={refresh.isPending}>{refresh.isPending ? "Refreshing…" : "Refresh now"}</Button>
+        {!STATIC && <Button onClick={() => refresh.mutate()} disabled={refresh.isPending}>{refresh.isPending ? "Refreshing…" : "Refresh now"}</Button>}
       </>}>
       <div className="grid grid-cols-2 md:grid-cols-6 gap-3">
         <Card><div className="pt-3 text-[12px] text-ink-2">Rating</div><div className="text-[20px] font-semibold">{a.rating ? `${Number(a.rating).toFixed(2)} ★` : "–"}</div><div className="text-[12px] text-ink-2">{fmtInt(a.rating_count)} ratings</div></Card>
@@ -196,7 +197,7 @@ export function AppDetail() {
         <Card><div className="pt-3 text-[12px] text-ink-2">Last update</div><div className="text-[20px] font-semibold">{fmtDate(a.store_updated_at)}</div><div className="text-[12px] text-ink-2">v{a.version || "?"}</div></Card>
         <Card><div className="pt-3 text-[12px] text-ink-2">Monetisation</div><div className="text-[15px] font-semibold mt-1">{a.is_free === false ? `${a.price} ${a.currency}` : "Free"}{a.has_iap ? " · IAP" : ""}{a.has_ads ? " · Ads" : ""}</div><div className="text-[12px] text-ink-2">{a.iap_range || (a.has_iap === null ? "IAP unknown yet" : "")}</div></Card>
       </div>
-      <Tabs tabs={[["overview", "Overview"], ["history", "History"], ["timeline", "Timeline"], ["reviews", "Reviews"], ["similar", "Similar"], ["ads", `Ads (${a.ads_count})`], ["xray", "X-Ray"], ["art", "AI art brief"]]} value={tab} onChange={setTab} />
+      <Tabs tabs={[["overview", "Overview"], ["history", "History"], ["timeline", "Timeline"], ["reviews", "Reviews"], ["similar", "Similar"], ["ads", `Ads (${a.ads_count})`], ["xray", "X-Ray"], ...(STATIC ? [] : [["art", "AI art brief"] as [string, string]])]} value={tab} onChange={setTab} />
       {tab === "overview" && (
         <div className="grid lg:grid-cols-3 gap-4">
           <div className="lg:col-span-2 space-y-4">
@@ -260,7 +261,8 @@ export function AppDetail() {
           {a.xray ? (
             <div className="space-y-2 text-[13px]"><div>{a.xray.from_counterpart ? "Latest report of the Android build of this game" : "Latest report"}: <Link className="link" to={`/xray/${a.xray.id}`}>#{a.xray.id}</Link> · {a.xray.engine} {a.xray.engine_version} · {a.xray.sdk_count} SDKs · v{a.xray.version_name} · {fmtDate(a.xray.created_at)}</div></div>
           ) : a.platform === "android" ? (
-            <Empty title="No X-Ray yet" note="Upload the APK/XAPK or pull it from your phone on the X-Ray page."><Link className="link" to={`/xray?package=${encodeURIComponent(a.store_id)}`}>Start an X-Ray →</Link></Empty>
+            STATIC ? <Empty title="No X-Ray yet" note="X-Ray scans run in the full app, not in the online version." />
+              : <Empty title="No X-Ray yet" note="Upload the APK/XAPK or pull it from your phone on the X-Ray page."><Link className="link" to={`/xray?package=${encodeURIComponent(a.store_id)}`}>Start an X-Ray →</Link></Empty>
           ) : <Empty title="X-Ray works on Android builds" note="App Store builds are FairPlay-encrypted. X-Ray the Android version instead, if there is one." />}
         </Card>
       )}

@@ -1,0 +1,103 @@
+"""Cloud runs (GitHub Actions, see Docs/CLOUD.md): no worker stays up. Each run of the workflow restores the database,
+calls `run()` for a fixed time budget, saves the database again and publishes the static website.
+
+Jobs run in lanes, one thread per lane, so the polite per-source pacing in scout/http.py overlaps instead of adding
+up: Apple's feeds, Apple's lookup API, App Store pages, Google Play, Steam and other websites. Inside a lane the due
+jobs share the lane's remaining time; a job that reaches its deadline stops between two requests and the next run
+continues where it stopped (deadlines and rotating cursors in scout/jobs.py). Analysis jobs run after collection.
+"""
+from __future__ import annotations
+
+import logging
+import threading
+import time
+from datetime import datetime, timedelta, timezone
+
+from .jobs import JOBS, run_job, set_deadline
+
+log = logging.getLogger("scout.cloud")
+
+LANES: dict[str, list[str]] = {
+    "apple_rss": ["apple_charts_hourly", "apple_new_apps", "apple_charts_daily", "apple_reviews"],
+    "apple_api": ["apple_enrich", "apple_discovery", "apple_dev_watch", "cross_store"],
+    "apple_web": ["apple_pages"],
+    "play": ["play_refresh", "play_discovery", "play_seed_lists", "play_dev_watch"],
+    "steam": ["steam_daily", "steam_catalog"],
+    "web": ["app_ads_txt", "exodus_trackers"],
+}
+ANALYZE = ["tag_refresh", "publishers", "opportunities", "radar", "maintenance"]
+# Not in the cloud: X-Ray needs the extractor and large downloads, ads_import reads the AdScope database on the Mac,
+# alerts and AI tagging need the Mac (notifications, Claude Code), and the workflow replaces remote_publish and backup.
+SKIP = frozenset({"xray_queue", "xray_auto", "ads_import", "alerts", "ai_tagging", "remote_publish", "backup"})
+# Jobs that work through a queue or a rotating cycle: they get time in every run.
+EVERY_RUN = frozenset({"apple_charts_hourly", "apple_new_apps", "apple_charts_daily", "apple_reviews", "apple_enrich",
+                       "apple_discovery", "apple_pages", "play_refresh", "play_discovery"})
+_UNIT_H = {"weeks": 168.0, "days": 24.0, "hours": 1.0, "minutes": 1 / 60, "seconds": 1 / 3600}
+
+
+def period_h(name: str) -> float:
+    """How often the job runs on the Mac, in hours (interval, or cron: daily / twice daily / weekly)."""
+    s = dict(JOBS[name].schedule)
+    if s.pop("trigger") == "interval":
+        return sum(v * _UNIT_H[k] for k, v in s.items() if k in _UNIT_H)
+    if "day_of_week" in s:
+        return 168.0
+    hours = str(s.get("hour", "*"))
+    return 24.0 / (len(hours.split(",")) if hours != "*" else 24)
+
+
+def is_due(name: str, now: datetime, last: dict[str, datetime]) -> bool:
+    if name in SKIP or name not in JOBS:
+        return False
+    if name in EVERY_RUN or last.get(name) is None:
+        return True
+    p = period_h(name)
+    # Runs come every ~6 hours: a daily job is due at the first run 21 hours after its last one, not 24.
+    return now - last[name] >= timedelta(hours=max(p - 3, p * 0.75))
+
+
+def plan(now: datetime | None = None, last: dict[str, datetime] | None = None) -> dict[str, list[str]]:
+    from .worker import last_ok_runs
+    now = now or datetime.now(timezone.utc)
+    last = last_ok_runs() if last is None else last
+    out = {lane: [n for n in names if is_due(n, now, last)] for lane, names in LANES.items()}
+    out["analyze"] = [n for n in ANALYZE if is_due(n, now, last)]
+    return out
+
+
+def run(budget_min: float = 8.0, analyze_min: float = 2.0) -> dict:
+    """Run the due jobs: collection lanes in parallel for `budget_min`, then analysis for `analyze_min`."""
+    t0 = time.monotonic()
+    todo = plan()
+    end = t0 + budget_min * 60
+    results: dict[str, dict] = {}
+
+    def lane(names: list[str]) -> None:
+        for i, name in enumerate(names):
+            left = end - time.monotonic()
+            if left < 10:
+                results[name] = {"status": "deferred"}
+                continue
+            set_deadline(time.monotonic() + left / (len(names) - i))
+            try:
+                results[name] = run_job(name, "cloud")
+            finally:
+                set_deadline(None)
+
+    threads = [threading.Thread(target=lane, args=(names,), name=f"lane-{key}", daemon=True)
+               for key, names in todo.items() if key != "analyze" and names]
+    for t in threads:
+        t.start()
+    for t in threads:
+        # Jobs stop at their deadline between two requests; the margin covers the request in flight.
+        t.join(timeout=max(1.0, end - time.monotonic()) + 300)
+    a_end = time.monotonic() + analyze_min * 60
+    for name in todo["analyze"]:
+        set_deadline(a_end)
+        try:
+            results[name] = run_job(name, "cloud")
+        finally:
+            set_deadline(None)
+    summary = {name: {k: v for k, v in r.items() if k in ("status", "error", "reason", "stopped_at_deadline", "seconds")}
+               for name, r in results.items()}
+    return {"seconds": round(time.monotonic() - t0, 1), "planned": todo, "jobs": summary}

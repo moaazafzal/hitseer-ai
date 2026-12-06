@@ -61,16 +61,37 @@ showing invented data.
   with the oldest capture and says so. US game charts are captured hourly, other markets and genres once a day.
 - **SteamSpy owner counts are estimates** and are labelled as such.
 
+## Online version
+
+Details in [CLOUD.md](CLOUD.md).
+
+- **Read-only.** AI, new X-Ray scans, watchlists, saved searches, alerts, tag edits, Track, exports, the REST API and
+  MCP need the full app on a Mac. Their pages are hidden online.
+- **No sign-in.** Firebase Hosting serves static files, so anyone with the link can read the site (`noindex`, linked
+  from nowhere). Only market data is exported; private tables never are.
+- **About four updates a day**, each a 7-minute collection window, so one run covers less than the Mac did in six
+  hours; rotating cursors continue the next run. GitHub may start scheduled runs late or skip one.
+- **Free quotas.** 2,000 GitHub Actions minutes a month for all private repositories of the account (four runs use
+  about 1,800); when they run out, the data stays at the last run until the next month. Firebase Spark serves
+  360 MB a day; a busy day can use it up (the app index alone is 3.2 MB compressed per visit).
+- **Shared runner addresses** may be throttled by Apple or Google sooner than a home connection; errors show on
+  Data health.
+- **Answers differ slightly from the full app:** text search does not read descriptions; feeds cover 30 days; rank
+  history is the daily best rank of a game's top 3 charts over 30 days; reviews are the newest 100; Showcase covers
+  the 1,500 best-ranked games; ties may sort differently.
+- **No X-Ray scans and no AdScope imports in the cloud.** Reports and ads collected on the Mac stay; new ones need
+  the full app.
+
 ## Operations
 
-- **Runs on one Mac.** No uptime guarantee; when the Mac sleeps, collection pauses and overdue jobs catch up at the
-  next start. LaunchAgents (`scripts/install-launchd.sh install`) restart crashed processes and start them at login;
-  the owner installs them.
+- **The full app runs on one Mac.** No uptime guarantee; when the Mac sleeps, collection pauses and overdue jobs
+  catch up at the next start. LaunchAgents (`scripts/install-launchd.sh install`) restart crashed processes and start
+  them at login. Since 2026-12-06 the online version collects instead and the Mac runs nothing.
 - **Local trust authentication in Postgres.** Anyone with a shell on the Mac can open the database. The read-only
   role keeps the AI from writing; it is not a defence against local users.
 - **Bound to 127.0.0.1.** Remote access goes only through the Cloudflare tunnel and the Firebase launcher
   ([REMOTE_ACCESS.md](REMOTE_ACCESS.md)); do not bind the server to another address. SSO / SAML is not built.
-- **Remote access depends on the Mac and a quick tunnel.** With open access on (this install since 2026-12-06) the
+- **Remote access (switched off since the online version) depended on the Mac and a quick tunnel.** With open access on the
   app is open to anyone with the address (member rights, AI and X-Ray capped per hour); with it off, the sign-in
   page is public to anyone with the address (sign-ins are rate-limited). Quick tunnels have no uptime guarantee and Cloudflare means them for testing; their
   address changes on every restart and the launcher catches up within about 2 minutes. Uploads through the tunnel

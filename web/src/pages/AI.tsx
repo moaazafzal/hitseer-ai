@@ -3,7 +3,7 @@ import { Link, useParams } from "react-router-dom";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { api } from "../api";
 import { Badge, Button, Card, Empty, ErrorBox, Input, Markdown, Notice, Page, Select, Spinner, Tag, ago, fmtDateTime, useApi } from "../components/ui";
-import { BRAND } from "../brand";
+import { BRAND, STATIC } from "../brand";
 
 function AiStatus() {
   const s = useApi<any>("/api/ai/status");
@@ -80,8 +80,10 @@ function IdeaCard({ i }: { i: any }) {
       <div className="flex items-start justify-between gap-2">
         <Link to={`/ideas/${i.id}`} className="font-semibold text-[15px] hover:text-accent">{i.title}</Link>
         <div className="flex gap-1">
-          <Button small kind="ghost" onClick={() => upd.mutate({ starred: !i.starred })} title="Star">{i.starred ? "★" : "☆"}</Button>
-          <Button small kind="ghost" onClick={() => upd.mutate({ in_showcase: !i.in_showcase })} title="Pin to Showcase">{i.in_showcase ? "📌" : "Pin"}</Button>
+          {STATIC ? (i.starred && <span title="Starred">★</span>) : <>
+            <Button small kind="ghost" onClick={() => upd.mutate({ starred: !i.starred })} title="Star">{i.starred ? "★" : "☆"}</Button>
+            <Button small kind="ghost" onClick={() => upd.mutate({ in_showcase: !i.in_showcase })} title="Pin to Showcase">{i.in_showcase ? "📌" : "Pin"}</Button>
+          </>}
         </div>
       </div>
       <div className="text-[13px]">{i.pitch}</div>
@@ -104,8 +106,8 @@ export function Ideas() {
   });
   return (
     <Page title="Idea Lab" subtitle="Original game ideas generated from today's evidence: hot mechanic pairs, niche gaps, momentum, risers and publisher launches. Each idea cites the games behind it.">
-      <AiStatus />
-      <Card title="Generate ideas">
+      {!STATIC && <AiStatus />}
+      {!STATIC && <Card title="Generate ideas">
         <form className="grid md:grid-cols-[1fr_150px_90px_1.4fr_auto] gap-2" onSubmit={(e) => { e.preventDefault(); gen.mutate(); }}>
           <Input placeholder="Focus (e.g. sorting puzzle, idle, cozy)" value={form.focus} onChange={(e) => setForm({ ...form, focus: e.target.value })} />
           <Select value={form.platform} onChange={(v) => setForm({ ...form, platform: v })} options={[["", "iOS + Android"], ["ios", "iOS"], ["android", "Android"]]} />
@@ -115,7 +117,7 @@ export function Ideas() {
         </form>
         {gen.error && <div className="mt-2"><ErrorBox error={gen.error} /></div>}
         {gen.data && gen.data.status !== "done" && <div className="mt-2"><ErrorBox error={gen.data.error || gen.data.status} /></div>}
-      </Card>
+      </Card>}
       <div className="flex items-center gap-2"><label className="text-[13px] text-ink-2 flex items-center gap-1"><input type="checkbox" checked={starred} onChange={(e) => setStarred(e.target.checked)} /> starred only</label></div>
       {ideas.isLoading ? <Spinner /> : (ideas.data || []).length === 0 ? <Card><Empty title="No ideas yet" note="Generate a first batch above." /></Card> : (
         <div className="grid md:grid-cols-2 xl:grid-cols-3 gap-3">{ideas.data!.map((i) => <IdeaCard key={i.id} i={i} />)}</div>
@@ -136,7 +138,7 @@ export function IdeaDetail() {
   const b = idea.body || {};
   const text = gdd.data?.text || gddRun.data?.output;
   return (
-    <Page title={idea.title} subtitle={idea.pitch} actions={<Button kind="primary" disabled={gdd.isPending} onClick={() => gdd.mutate()}>{gdd.isPending ? "Writing GDD… (2–6 min)" : text ? "Rewrite GDD" : "Write GDD"}</Button>}>
+    <Page title={idea.title} subtitle={idea.pitch} actions={!STATIC && <Button kind="primary" disabled={gdd.isPending} onClick={() => gdd.mutate()}>{gdd.isPending ? "Writing GDD… (2–6 min)" : text ? "Rewrite GDD" : "Write GDD"}</Button>}>
       <div className="grid lg:grid-cols-3 gap-4">
         <Card title="Concept" className="lg:col-span-2">
           <div className="space-y-2 text-[13px]">

@@ -24,6 +24,20 @@
     browser (React UI)            Claude Code / Codex / any MCP client   <----------+
 ```
 
+## Online version (no Mac)
+
+Since 2026-12-06 the live copy runs in GitHub Actions ([CLOUD.md](CLOUD.md)): four times a day a workflow starts
+Postgres 17 in Docker, restores the database from the private release `db`, runs the due jobs for 7 minutes in six
+parallel lanes (`scout/cloud.py`; jobs stop at a deadline and continue next run), analyses, saves the database,
+exports the read-only data as JSON (`scout/static_export.py`) and deploys it with a static build of the web app to
+Firebase Hosting. In the browser, `web/src/static.ts` answers the app's GET requests from those files, so the same
+pages work with no server.
+
+```
+GitHub Actions: Postgres (Docker) <- release "db" -> cloud-run (6 lanes) -> pg_dump -> release "db"
+                                                  -> export-static + build:static -> Firebase Hosting -> browser
+```
+
 ## Processes
 
 | Process | Command | Notes |

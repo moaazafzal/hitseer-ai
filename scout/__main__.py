@@ -33,6 +33,12 @@ def main(argv: list[str] | None = None) -> int:
     x.add_argument("target")
     x.add_argument("--source", default="path", choices=["path", "adb", "apkpure"])
     x.add_argument("--dna", action="store_true", help="also run the full Game DNA extraction (slow, big)")
+    c = sub.add_parser("cloud-run", help="run the due jobs for a time budget and exit (GitHub Actions, Docs/CLOUD.md)")
+    c.add_argument("--budget", type=float, default=8.0, help="minutes for collection (lanes run in parallel)")
+    c.add_argument("--analyze", type=float, default=2.0, help="minutes for analysis jobs afterwards")
+    c.add_argument("--plan", action="store_true", help="only print which jobs are due")
+    e = sub.add_parser("export-static", help="write the read-only website data (JSON) into a folder")
+    e.add_argument("out")
     args = ap.parse_args(argv)
 
     if args.cmd == "init":
@@ -88,6 +94,20 @@ def main(argv: list[str] | None = None) -> int:
         health.install()
         rid = xray.queue(args.target, args.source, dna=args.dna)
         print(json.dumps(xray.run(rid), indent=2, default=str))
+    elif args.cmd == "cloud-run":
+        from . import cloud, health, setup
+        from .worker import setup_logging
+        setup_logging("cloud")
+        setup.init(quiet=True)
+        if args.plan:
+            print(json.dumps(cloud.plan(), indent=2))
+            return 0
+        health.install()
+        print(json.dumps(cloud.run(args.budget, args.analyze), indent=2, default=str))
+    elif args.cmd == "export-static":
+        from . import setup, static_export
+        setup.init(quiet=True)
+        print(json.dumps(static_export.export(args.out), indent=2, default=str))
     return 0
 
 

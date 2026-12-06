@@ -38,6 +38,8 @@ def _float(name: str, default: float) -> float:
 
 # --------------------------------------------------------------------------- core
 DATABASE_URL = _env("SCOUT_DATABASE_URL", "postgresql:///aquascout")
+# Connections the app may open. Cloud runs (Docs/CLOUD.md) run six collection lanes at once and raise it.
+DB_POOL_MAX = _int("SCOUT_DB_POOL_MAX", 12)
 TEST_DATABASE_URL = _env("SCOUT_TEST_DATABASE_URL", "postgresql:///aquascout_test")
 DATA_DIR = Path(_env("SCOUT_DATA_DIR", str(ROOT / "data"))).expanduser()
 BACKUP_DIR = DATA_DIR / "backups"
@@ -106,6 +108,7 @@ APPLE_GAME_GENRES = {
     "7019": "Word",
 }
 APPLE_REVIEW_COUNTRIES = _list("SCOUT_APPLE_REVIEW_COUNTRIES", ["us", "gb"])
+APPLE_ENRICH_PER_RUN = _int("SCOUT_APPLE_ENRICH_PER_RUN", 3000)  # iTunes lookups per apple_enrich run (150 per call)
 
 # --------------------------------------------------------------------------- Google Play
 PLAY_COUNTRY = _env("SCOUT_PLAY_COUNTRY", "us")

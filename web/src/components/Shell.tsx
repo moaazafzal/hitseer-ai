@@ -2,8 +2,8 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link, NavLink, useLocation, useNavigate } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
 import { api } from "../api";
-import { Icon, PlatformBadge, useApi } from "./ui";
-import { BRAND } from "../brand";
+import { Icon, PlatformBadge, ago, useApi } from "./ui";
+import { BRAND, STATIC } from "../brand";
 
 const NAV: [string, [string, string][]][] = [
   ["Discover", [["/", "Overview"], ["/radar", "Daily Radar"], ["/new", "New Releases"], ["/updates", "Updates"], ["/charts", "Top Charts"], ["/movers", "Movers"], ["/showcase", "Showcase"], ["/search", "App Search"]]],
@@ -14,6 +14,11 @@ const NAV: [string, [string, string][]][] = [
   ["Workspace", [["/lists", "Watchlists"], ["/saved", "Saved Searches"], ["/alerts", "Alerts"], ["/compare", "Compare"]]],
   ["System", [["/health", "Data Health"], ["/settings", "Settings & API"]]],
 ];
+// The online version is read-only: pages that write or need the full app stay out of its menu.
+const ONLINE_HIDDEN = new Set(["/ai", "/lists", "/saved", "/alerts", "/settings"]);
+const MENU = STATIC
+  ? NAV.map(([group, items]) => [group, items.filter(([to]) => !ONLINE_HIDDEN.has(to))] as [string, [string, string][]]).filter(([, items]) => items.length > 0)
+  : NAV;
 
 function GlobalSearch() {
   const [q, setQ] = useState("");
@@ -72,7 +77,7 @@ export function Shell({ user, children }: { user: any; children: ReactNode }) {
   const [menu, setMenu] = useState(false);
   const loc = useLocation();
   const qc = useQueryClient();
-  const unread = useApi<any>("/api/alerts/events?unread=true&limit=1", { refetch: 60000 });
+  const unread = useApi<any>(STATIC ? null : "/api/alerts/events?unread=true&limit=1", { refetch: 60000 });
   useEffect(() => { document.documentElement.dataset.theme = theme; localStorage.setItem("scout-theme", theme); }, [theme]);
   useEffect(() => { setMenu(false); window.scrollTo(0, 0); }, [loc.pathname]);
   const logout = async () => { await api("/api/auth/logout", { method: "POST" }); qc.clear(); window.dispatchEvent(new Event("scout:logout")); };
@@ -84,7 +89,7 @@ export function Shell({ user, children }: { user: any; children: ReactNode }) {
             <span className="h-6 w-6 rounded-full bg-accent grid place-items-center"><span className="h-2.5 w-2.5 rounded-full bg-white" /></span>
             {BRAND}
           </Link>
-          {NAV.map(([group, items]) => (
+          {MENU.map(([group, items]) => (
             <div key={group} className="mb-2">
               <div className="px-4 py-1 text-[11px] uppercase tracking-wide text-ink-2">{group}</div>
               {items.map(([to, label]) => (
@@ -103,9 +108,11 @@ export function Shell({ user, children }: { user: any; children: ReactNode }) {
             <button className="lg:hidden px-2 py-1 rounded-md border border-line" onClick={() => setMenu(!menu)} aria-label="Menu">☰</button>
             <GlobalSearch />
             <div className="ml-auto flex items-center gap-2 text-[13px]">
-              <Link to="/alerts" className="px-2 py-1 rounded-md hover:bg-surface-2 whitespace-nowrap" title="Alerts">🔔{unread.data?.unread ? <span className="ml-1 text-accent font-semibold">{unread.data.unread}</span> : null}</Link>
+              {!STATIC && <Link to="/alerts" className="px-2 py-1 rounded-md hover:bg-surface-2 whitespace-nowrap" title="Alerts">🔔{unread.data?.unread ? <span className="ml-1 text-accent font-semibold">{unread.data.unread}</span> : null}</Link>}
               <button className="px-2 py-1 rounded-md hover:bg-surface-2" onClick={() => setTheme(theme === "dark" ? "light" : "dark")} title="Toggle dark mode">{theme === "dark" ? "☀︎" : "☾"}</button>
-              <span className="text-ink-2 hidden sm:inline" title={user.open ? "Open access: no sign-in (SCOUT_OPEN_ACCESS)" : undefined}>{user.open ? "open access" : user.username} · {user.role}</span>
+              {STATIC
+                ? <span className="text-ink-2 hidden sm:inline whitespace-nowrap" title="Read-only online version: new data about four times a day">read-only · updated {ago(user.collected_at)}</span>
+                : <span className="text-ink-2 hidden sm:inline" title={user.open ? "Open access: no sign-in (SCOUT_OPEN_ACCESS)" : undefined}>{user.open ? "open access" : user.username} · {user.role}</span>}
               {!user.open && <button className="px-2 py-1 rounded-md hover:bg-surface-2 text-ink-2" onClick={logout}>Log out</button>}
             </div>
           </div>

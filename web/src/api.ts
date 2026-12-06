@@ -1,4 +1,6 @@
-// Tiny API client: same-origin session cookie + CSRF header on writes.
+// Tiny API client: same-origin session cookie + CSRF header on writes. The online version answers from static files.
+import { STATIC } from "./brand";
+
 let csrf = "";
 export const setCsrf = (t: string) => { csrf = t || ""; };
 
@@ -9,6 +11,7 @@ export class ApiError extends Error {
 
 export async function api<T = any>(path: string, opts: { method?: string; body?: unknown; form?: FormData } = {}, retried = false): Promise<T> {
   const method = opts.method || (opts.body || opts.form ? "POST" : "GET");
+  if (STATIC) return (await import("./static")).staticApi(path, method) as Promise<T>;
   const headers: Record<string, string> = {};
   if (method !== "GET") headers["X-CSRF-Token"] = csrf;
   let body: BodyInit | undefined;

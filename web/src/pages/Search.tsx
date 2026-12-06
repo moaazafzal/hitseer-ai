@@ -2,6 +2,7 @@ import { useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { useMutation } from "@tanstack/react-query";
 import { api } from "../api";
+import { STATIC } from "../brand";
 import { Chart } from "../components/Chart";
 import { AppTable, Button, Card, Empty, ErrorBox, ExportLinks, Icon, Input, KV, Page, Pager, PlatformBadge, Select, Spinner, Tag, fmtDate, fmtInt, useApi } from "../components/ui";
 
@@ -63,7 +64,11 @@ export function FilterBar({ f, show = ["q", "platform", "type", "tags", "genre",
   );
 }
 
-export function SaveSearch({ params }: { params: Record<string, string> }) {
+export function SaveSearch(props: { params: Record<string, string> }) {
+  return STATIC ? null : <SaveSearchForm {...props} />;
+}
+
+function SaveSearchForm({ params }: { params: Record<string, string> }) {
   const [name, setName] = useState("");
   const [open, setOpen] = useState(false);
   const save = useMutation({ mutationFn: () => api("/api/saved-searches", { body: { name, params } }), onSuccess: () => { setOpen(false); setName(""); } });
@@ -88,7 +93,7 @@ export function AppSearch() {
   return (
     <Page title="App Search" subtitle="Every tracked app and game with stackable filters. Filters are in the URL: bookmark or save them." actions={<><SaveSearch params={params} /><ExportLinks path={exportPath} /></>}>
       <FilterBar f={f} />
-      <TrackBox />
+      {!STATIC && <TrackBox />}
       <Card>
         {q.isLoading ? <Spinner /> : q.error ? <ErrorBox error={q.error} /> : (
           <>

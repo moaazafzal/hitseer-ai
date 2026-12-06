@@ -4,7 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import DOMPurify from "dompurify";
 import { marked } from "marked";
 import { api } from "../api";
-import { BRAND } from "../brand";
+import { BRAND, STATIC } from "../brand";
 
 // ------------------------------------------------------------------ formatting
 export const fmtInt = (n: any) => (n === null || n === undefined || n === "" ? "–" : Number(n).toLocaleString("en-US"));
@@ -188,6 +188,7 @@ export function KV({ rows }: { rows: [string, ReactNode][] }) {
 }
 
 export function ExportLinks({ path }: { path: string }) {
+  if (STATIC) return null; // CSV and Excel files are built by the server
   const sep = path.includes("?") ? "&" : "?";
   return (
     <div className="flex gap-1">
@@ -198,7 +199,14 @@ export function ExportLinks({ path }: { path: string }) {
 }
 
 // ------------------------------------------------------------------ add to list
-export function AddToList({ appId, developerId, publisherId }: { appId?: number; developerId?: number; publisherId?: number }) {
+type ListTarget = { appId?: number; developerId?: number; publisherId?: number };
+
+// Watchlists live in the full app's database; the online version has none.
+export function AddToList(props: ListTarget) {
+  return STATIC ? null : <AddToListMenu {...props} />;
+}
+
+function AddToListMenu({ appId, developerId, publisherId }: ListTarget) {
   const [open, setOpen] = useState(false);
   const [name, setName] = useState("");
   const ref = useRef<HTMLDivElement>(null);

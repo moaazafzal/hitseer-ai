@@ -7,10 +7,9 @@ every feature's status is in [FEATURE_PARITY.md](FEATURE_PARITY.md).
 
 | | |
 | --- | --- |
-| Web app | <http://127.0.0.1:8710>, user `admin`, password in `data/admin-password.txt` (change it in Settings) |
-| Processes | worker (29 jobs) and server running in the background (nohup); LaunchAgents written, not installed yet (owner step) |
-| Remote access | LIVE: <https://hitseer-ai.web.app> forwards to the Cloudflare quick tunnel (started 2026-12-06 01:26 CET, nohup, not yet a LaunchAgent); Firebase Spark, no billing. **Open access on**: no sign-in page, anyone with the link gets in (member rights through the tunnel) |
-| Tests | 150 offline passed, 5 live passed; all 31 page views load in Chrome with no console or API errors |
+| Online | <https://hitseer-ai.web.app>: read-only build published by the GitHub Actions workflow `cloud` four times a day (00:17, 06:17, 12:17, 18:17 UTC); database in the private release `db`; Firebase Spark, no billing. Switch-over from the Mac in progress 2026-12-06 (see the log) |
+| Full app | <http://127.0.0.1:8710> when run on a Mac, user `admin`, password in `data/admin-password.txt`. The Mac's worker, server and tunnel are being stopped; remote access is replaced by the online version |
+| Tests | 163 offline passed, 5 live passed (2026-12-05); online version: all 37 pages fine at 390 and 1280 px |
 | Repo | github.com/moaazafzal/hitseer-ai (private) |
 
 ## Data after the first collection day (22:30)
@@ -32,6 +31,29 @@ every feature's status is in [FEATURE_PARITY.md](FEATURE_PARITY.md).
 ## Log
 
 ### 2026-12-06
+
+- **Online version without the Mac** (owner: "I don't need anything locally. the website should work without my
+  local data", "you can use github it is better"; chose a private repository and about four updates a day; asked
+  about Streamlit: not used, its free apps sleep after 12 idle hours and would still need a database and a collector
+  somewhere). Built:
+  - `.github/workflows/cloud.yml`: Postgres 17 in Docker, restore the dump from the private release `db`
+    (`deploy/cloud/db.sh`, falls back to the previous dump), `python -m scout cloud-run --budget 7 --analyze 2`,
+    save the dump (upload first, rename after; refuses fewer than 1,000 apps), build and publish to Firebase.
+  - `scout/cloud.py`: six collection lanes in parallel threads, due rules derived from the Mac schedules, deadlines
+    per job; `scout/jobs.py` loops stop between requests at the deadline and list-walking jobs keep a rotating cursor
+    in `kv` (App Store charts, new apps, reviews), so runs continue where the last one stopped.
+  - `scout/static_export.py` (`python -m scout export-static`): columnar app and studio indexes, game bundles (365-day
+    history, daily rank history of the top 3 charts over 30 days, timeline, 100 reviews), studio bundles, chart runs
+    for top charts and movers, feeds, install gains, showcase, ads, X-Ray, and saved answers of 15 API routes.
+    Private tables are never read; local paths are scrubbed. First export: 1,442 files, 174 MB, 18-30 s.
+  - `web/src/static.ts`: the API answered in the browser (filters, sorts, movers, compare, similar games ported from
+    `queries.py`); a static build (`npm run build:static`) hides AI, X-Ray scans, workspace, edits, exports and the
+    date picker, and its header says "read-only · updated … ago".
+  - Checks: 13 new tests (163). 38 API answers compared with the static layer: 25 identical, the others differ in tie
+    order (equal ranks, ratings, titles) or because online search does not read descriptions ("royal" 122 vs 218),
+    and the events count (the API also counts store-reported updates older than 30 days). `scripts/online_check.py`
+    (new): every page at 390 and 1280 px, no errors. Found and fixed on the way: Data health crashed in the static
+    build (no backups list), the showcase query used `cardinality` on a `jsonb` column.
 
 - **Open access** (owner: "disable the login panel it should open directly"): `SCOUT_OPEN_ACCESS=true` gives every
   visitor a session for the admin account without a sign-in page. Guardrails because the link is public: through the
@@ -129,10 +151,11 @@ every feature's status is in [FEATURE_PARITY.md](FEATURE_PARITY.md).
 
 ## Open
 
-1. Owner: open access is on, so anyone with <https://hitseer-ai.web.app> gets in; switch it off in `.env` when that is
-   no longer wanted ([REMOTE_ACCESS.md](REMOTE_ACCESS.md#open-access)); keep the Mac awake. Then `scripts/install-launchd.sh install` (worker,
-   server and tunnel start at login and restart on crash); until then run `scripts/remote.sh start` after a restart.
-2. Owner: free tokens for Meta Ad Library, εxodus, Steam (see README).
+1. After a week of cloud runs: check the Actions minutes (Settings → Billing and licensing → Usage; 2,000 a month
+   for all private repositories) and how much each run collects; tune `--budget` or the schedule
+   ([CLOUD.md](CLOUD.md#limits-and-cost-0)).
+2. Owner: free tokens for Meta Ad Library, εxodus, Steam (see README); in the cloud they go into repository secrets
+   and the workflow's `env`.
 3. Review Movers / Opportunities once 7-14 days of history exist (Movers already works on hours of history).
 4. Test data left in the live database from API checks: list "Test watch" with Royal Match iOS, alert rule "Watch
    updates", saved search "sort games", manual tag `match3` on Royal Match iOS, API key "test", AI ideas 1-3. Delete

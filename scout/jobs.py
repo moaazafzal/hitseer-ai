@@ -8,6 +8,7 @@ from __future__ import annotations
 import logging
 import shutil
 import subprocess
+import threading
 import time
 import traceback
 import zlib
@@ -70,6 +71,40 @@ def run_job(name: str, trigger: str = "manual") -> dict:
             c.execute("SELECT pg_advisory_unlock(%s)", (lock_key,))
 
 
+# Cloud runs (scout/cloud.py) give every job a deadline: long loops stop there and the next run continues. On the
+# Mac there is no deadline and every job runs to the end as before.
+_deadline = threading.local()
+
+
+def set_deadline(t: float | None) -> None:
+    """Deadline (time.monotonic) for jobs run by the calling thread; None = no deadline."""
+    _deadline.t = t
+
+
+def _out_of_time(stats: dict | None = None) -> bool:
+    t = getattr(_deadline, "t", None)
+    late = t is not None and time.monotonic() >= t
+    if late and stats is not None:
+        stats["stopped_at_deadline"] = True
+    return late
+
+
+def _rotating(key: str, items: list):
+    """Yield items starting where the previous run stopped (cursor in kv), wrapping around once. A run that hits its
+    deadline leaves the cursor at the first item it did not finish, so a cycle completes over several short runs."""
+    n = len(items)
+    if not n:
+        return
+    row = db.q1("SELECT value FROM kv WHERE key=%s", (f"cursor:{key}",))
+    start = int((row or {}).get("value") or 0) % n if row else 0
+    for k in range(n):
+        i = (start + k) % n
+        yield items[i]
+        db.x("""INSERT INTO kv(key, value, updated_at) VALUES (%s, %s, now())
+                ON CONFLICT (key) DO UPDATE SET value=EXCLUDED.value, updated_at=now()""",
+             (f"cursor:{key}", db.j((i + 1) % n)))
+
+
 def _errors(stats: dict, msg: str) -> None:
     stats["errors"] = stats.get("errors", 0) + 1
     stats.setdefault("error_samples", [])
@@ -128,13 +163,13 @@ def apple_charts_hourly() -> dict:
      "App Store charts: every game sub-genre in the full markets, overall Games in the basic markets.")
 def apple_charts_daily() -> dict:
     stats: dict = {}
-    for cc in config.APPLE_CHART_COUNTRIES_FULL:
-        for genre in config.APPLE_GAME_GENRES:
-            for chart in ("top_free", "top_paid", "top_grossing"):
-                _apple_chart(cc, chart, genre, stats)
-    for cc in config.APPLE_CHART_COUNTRIES_BASIC:
-        for chart in ("top_free", "top_paid", "top_grossing"):
-            _apple_chart(cc, chart, "6014", stats)
+    combos = [(cc, chart, genre) for cc in config.APPLE_CHART_COUNTRIES_FULL for genre in config.APPLE_GAME_GENRES
+              for chart in ("top_free", "top_paid", "top_grossing")]
+    combos += [(cc, chart, "6014") for cc in config.APPLE_CHART_COUNTRIES_BASIC for chart in ("top_free", "top_paid", "top_grossing")]
+    for cc, chart, genre in _rotating("apple_charts_daily", combos):
+        if _out_of_time(stats):
+            break
+        _apple_chart(cc, chart, genre, stats)
     return stats
 
 
@@ -142,30 +177,33 @@ def apple_charts_daily() -> dict:
      "Newest free + paid apps on every App Store storefront; games kept (Apple ignores the genre filter).", stale_after_h=13)
 def apple_new_apps() -> dict:
     stats: dict = {"games": 0, "skipped_non_games": 0}
-    for cc in config.APPLE_NEW_APP_COUNTRIES:
-        for chart in ("new_free", "new_paid"):
-            try:
-                rows = apple.rss(cc, chart, "6014")
-            except (HttpError, ValueError) as e:
-                _errors(stats, f"{cc}/{chart}: {e}")
+    feeds = [(cc, chart) for cc in config.APPLE_NEW_APP_COUNTRIES for chart in ("new_free", "new_paid")]
+    for cc, chart in _rotating("apple_new_apps", feeds):
+        if _out_of_time(stats):
+            break
+        try:
+            rows = apple.rss(cc, chart, "6014")
+        except (HttpError, ValueError) as e:
+            _errors(stats, f"{cc}/{chart}: {e}")
+            continue
+        ids = []
+        for r in rows:
+            if not r.get("is_game") or not r.get("store_id"):
+                stats["skipped_non_games"] += 1
                 continue
-            ids = []
-            for r in rows:
-                if not r.get("is_game") or not r.get("store_id"):
-                    stats["skipped_non_games"] += 1
-                    continue
-                r["extra"] = {"storefront": cc}
-                app_id, _ = ingest.upsert_app(r, "new_feed")
-                ids.append(app_id)
-                stats["games"] += 1
-            ingest.record_chart("ios", cc, chart, "6014", ids, "itunes_rss")
+            r["extra"] = {"storefront": cc}
+            app_id, _ = ingest.upsert_app(r, "new_feed")
+            ids.append(app_id)
+            stats["games"] += 1
+        ingest.record_chart("ios", cc, chart, "6014", ids, "itunes_rss")
     return stats
 
 
 # =================================================================================== Apple enrich
 @job("apple_enrich", {"trigger": "interval", "minutes": 20},
      "Full iTunes lookups for new and due iOS apps (version, notes, ratings, seller). ~15 calls/min.", stale_after_h=1)
-def apple_enrich(limit: int = 3000) -> dict:
+def apple_enrich(limit: int | None = None) -> dict:
+    limit = limit or config.APPLE_ENRICH_PER_RUN
     stats: dict = {"looked_up": 0, "updated": 0, "missing": 0, "events": 0}
     rows = db.q(
         """SELECT id, store_id, coalesce(extra->>'storefront', 'us') AS cc, coalesce((extra->>'lookup_miss')::int, 0) AS miss,
@@ -181,6 +219,8 @@ def apple_enrich(limit: int = 3000) -> dict:
     first_us = [r for r in rows if r["cc"] != "us" and not r["us_checked"]]
     moved: set[int] = set()
     for i in range(0, len(first_us), 150):
+        if _out_of_time(stats):
+            break
         chunk = first_us[i:i + 150]
         try:
             recs = {x["store_id"]: x for x in apple.lookup([r["store_id"] for r in chunk], "us")}
@@ -203,6 +243,8 @@ def apple_enrich(limit: int = 3000) -> dict:
             by_cc.setdefault(r["cc"], []).append(r)
     for cc, items in by_cc.items():
         for i in range(0, len(items), 150):
+            if _out_of_time(stats):
+                break
             chunk = items[i:i + 150]
             try:
                 recs = apple.lookup([r["store_id"] for r in chunk], cc)
@@ -240,6 +282,8 @@ def apple_pages(limit: int = 90) -> dict:
              AND (priority <= 3 OR best_rank <= 50)
            ORDER BY priority, best_rank NULLS LAST, page_fetched_at NULLS FIRST LIMIT %s""", (apple.PAGE_PARSER_VERSION, limit))
     for r in rows:
+        if _out_of_time(stats):
+            break
         try:
             pg = apple.page(r["store_id"], r["cc"])
         except NotFound:
@@ -263,6 +307,8 @@ def apple_discovery(limit: int = 600) -> dict:
                    ORDER BY priority, added_at LIMIT %s""", (limit,))
     ids = [r["store_id"] for r in rows]
     for i in range(0, len(ids), 150):
+        if _out_of_time(stats):
+            break
         chunk = ids[i:i + 150]
         try:
             recs = apple.lookup(chunk, "us")
@@ -318,7 +364,9 @@ def apple_reviews(limit: int = 150) -> dict:
     stats: dict = {"apps": 0, "new_reviews": 0}
     rows = db.q("""SELECT id, store_id FROM apps WHERE platform='ios' AND status='active' AND is_game
                    AND (priority <= 1 OR best_rank <= 25) ORDER BY priority, best_rank NULLS LAST LIMIT %s""", (limit,))
-    for r in rows:
+    for r in _rotating("apple_reviews", rows):
+        if _out_of_time(stats):
+            break
         for cc in config.APPLE_REVIEW_COUNTRIES:
             try:
                 stats["new_reviews"] += ingest.save_reviews(r["id"], apple.reviews(r["store_id"], cc))
@@ -364,6 +412,8 @@ def play_refresh() -> dict:
             OR detail_fetched_at < now() - interval '4 days')
            ORDER BY priority, detail_fetched_at NULLS FIRST LIMIT %s""", (per_run,))
     for r in rows:
+        if _out_of_time(stats):
+            break
         rec = _play_fetch(r["store_id"], None, stats)
         if rec is None:
             miss = r["miss"] + 1
@@ -385,6 +435,8 @@ def play_discovery() -> dict:
     rows = db.q("""SELECT store_id, source FROM discovery_queue WHERE platform='android' AND outcome IS NULL AND attempts < 3
                    ORDER BY priority, added_at LIMIT %s""", (per_run,))
     for r in rows:
+        if _out_of_time(stats):
+            break
         stats["tried"] += 1
         reason = "dev_watch" if r["source"] == "dev_page" else "discovery"
         rec = _play_fetch(r["store_id"], reason, stats)
@@ -557,6 +609,8 @@ def app_ads_txt(limit: int = 500) -> dict:
     fresh = {r["domain"] for r in db.q("SELECT domain FROM app_ads_txt WHERE fetched_at > now() - interval '14 days'")}
     todo = [d for d in dict.fromkeys(domains) if d not in fresh and d.split(".")[-1] not in ("app",)][:limit]
     for d in todo:
+        if _out_of_time(stats):
+            break
         res = appads.fetch_domain(d)
         db.x("""INSERT INTO app_ads_txt(domain, fetched_at, http_status, lines, variables, sha256, error)
                 VALUES (%s, now(), %s, %s, %s, %s, %s) ON CONFLICT (domain) DO UPDATE SET fetched_at=now(),

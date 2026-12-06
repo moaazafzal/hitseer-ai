@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { api } from "../api";
+import { STATIC } from "../brand";
 import { Badge, Button, Card, ErrorBox, Input, KV, Notice, Page, Select, Spinner, Tabs, ago, fmtDateTime, fmtInt, useApi } from "../components/ui";
 
 // ------------------------------------------------------------------------ data health
@@ -28,8 +29,14 @@ export function Health({ user }: { user: any }) {
     <Page title="Data Health" subtitle="Every collector and analysis job, when it last ran, what it did, and the health of each data source.">
       <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
         <Card><div className="pt-3 text-[12px] text-ink-2">Database</div><div className="text-[20px] font-semibold">{fmtInt(h.db_size_mb)} MB</div></Card>
-        <Card><div className="pt-3 text-[12px] text-ink-2">Disk free</div><div className={`text-[20px] font-semibold ${h.disk_free_gb < h.disk_guard_gb + 3 ? "text-bad" : ""}`}>{h.disk_free_gb} GB</div><div className="text-[12px] text-ink-2">guard at {h.disk_guard_gb} GB</div></Card>
-        <Card><div className="pt-3 text-[12px] text-ink-2">Last backup</div><div className="text-[15px] font-semibold mt-1">{h.backups[0] ? ago(h.backups[0].at) : "none"}</div><div className="text-[12px] text-ink-2">{h.backups.length} kept</div></Card>
+        {STATIC ? <>
+          {/* The online copy has no disk or backups of its own: show how fresh it is instead. */}
+          <Card><div className="pt-3 text-[12px] text-ink-2">Online data</div><div className="text-[15px] font-semibold mt-1">{ago(user.data_at)}</div><div className="text-[12px] text-ink-2">published about every 6 hours</div></Card>
+          <Card><div className="pt-3 text-[12px] text-ink-2">Last collection</div><div className="text-[15px] font-semibold mt-1">{ago(user.collected_at)}</div><div className="text-[12px] text-ink-2">newest finished job</div></Card>
+        </> : <>
+          <Card><div className="pt-3 text-[12px] text-ink-2">Disk free</div><div className={`text-[20px] font-semibold ${h.disk_free_gb < h.disk_guard_gb + 3 ? "text-bad" : ""}`}>{h.disk_free_gb} GB</div><div className="text-[12px] text-ink-2">guard at {h.disk_guard_gb} GB</div></Card>
+          <Card><div className="pt-3 text-[12px] text-ink-2">Last backup</div><div className="text-[15px] font-semibold mt-1">{h.backups[0] ? ago(h.backups[0].at) : "none"}</div><div className="text-[12px] text-ink-2">{h.backups.length} kept</div></Card>
+        </>}
         <Card><div className="pt-3 text-[12px] text-ink-2">AI</div><div className="text-[15px] font-semibold mt-1">{h.ai.ready ? `${h.ai.provider} ready` : "off"}</div><div className="text-[12px] text-ink-2">{h.ai.reason || ""}</div></Card>
         <Card><div className="pt-3 text-[12px] text-ink-2">Discovery queue</div><div className="text-[20px] font-semibold">{fmtInt(h.queue.filter((x: any) => x.outcome === "pending").reduce((s: number, x: any) => s + Number(x.n), 0))}</div><div className="text-[12px] text-ink-2">apps waiting for a first fetch</div></Card>
       </div>

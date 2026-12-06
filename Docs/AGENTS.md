@@ -8,8 +8,18 @@ Tool-neutral notes for whoever works on this repo next (Claude Code, Codex, a pe
 A private, self-hosted market intelligence platform for mobile and PC games, built to replace an AppBird.ai
 subscription at €0. One Postgres database, a Python worker that collects and analyses on a schedule, a FastAPI
 server with a React UI, an MCP server so AI agents can query the data, and AI features that run on the local Claude
-Code CLI (the owner's subscription) or Ollama. It runs on the owner's Mac, bound to 127.0.0.1; optional remote access goes through a Firebase launcher page and a
-Cloudflare tunnel ([REMOTE_ACCESS.md](REMOTE_ACCESS.md)).
+Code CLI (the owner's subscription) or Ollama.
+
+It runs in two ways from the same code:
+
+- **Online version (live since 2026-12-06, no Mac needed):** a GitHub Actions workflow restores the database from
+  the private release `db`, collects for a fixed time, saves it and publishes a read-only build of the web app with
+  its data as static JSON to <https://hitseer-ai.web.app> (Firebase Hosting, Spark), four times a day. The cloud
+  database is the live one; a database on a Mac is a stale copy unless it was restored from the release.
+  [CLOUD.md](CLOUD.md).
+- **Full app on a Mac:** worker + server bound to 127.0.0.1, with AI, X-Ray, watchlists, alerts, REST API and MCP.
+  The earlier tunnel-based remote access ([REMOTE_ACCESS.md](REMOTE_ACCESS.md)) is switched off because its
+  launcher would overwrite the online website.
 
 ### Name
 
@@ -57,7 +67,9 @@ labels are `com.hitseer.worker` / `com.hitseer.server` / `com.hitseer.tunnel`; t
 | `scout/sources/` | Store adapters returning normalised records: `apple.py` (RSS, Lookup, reviews, web page), `play.py` (details, category, dev pages), `steam.py`, `appads.py` (app-ads.txt), `ads.py` (AdScope, Meta Ad Library, εxodus) |
 | `scout/ingest.py` | Records into `apps`, `developers`, `app_snapshots`, `app_versions`, `app_events`; change detection |
 | `scout/analysis/` | `tags.py` (rule tags + `TAGS_EXPR`), `publishers.py` (evidence + noisy-OR), `radar.py`, `opportunity.py`, `alerts.py`, `countries.py` |
-| `scout/jobs.py`, `scout/worker.py` | 29 scheduled jobs (APScheduler), one Postgres advisory lock per job, `job_runs` history |
+| `scout/jobs.py`, `scout/worker.py` | 29 scheduled jobs (APScheduler), one Postgres advisory lock per job, `job_runs` history; `set_deadline` / `_out_of_time` / `_rotating` for time-boxed cloud runs |
+| `scout/cloud.py` | Cloud runs: six collection lanes in parallel threads, due rules from the Mac schedules, deadlines (`python -m scout cloud-run`) |
+| `scout/static_export.py` | Data files of the online version (`python -m scout export-static DIR`): columnar indexes, per-game and per-studio bundles, chart runs, saved API answers; never private tables |
 | `scout/queries.py` | Read queries shared by the API and MCP (`_where` = every search filter) |
 | `scout/api/main.py` | FastAPI: auth (session + CSRF, API keys, roles), 79 endpoints, CSV/XLSX export, SPA fallback |
 | `scout/mcp_server.py` | MCP server (mcp SDK 2.x `MCPServer`), 29 read-only tools, `run_sql` as read-only role |
@@ -65,10 +77,12 @@ labels are `com.hitseer.worker` / `com.hitseer.server` / `com.hitseer.tunnel`; t
 | `scout/xray.py` | X-Ray / Game DNA via the Aqua extractor, εxodus import, SDK categories |
 | `scout/tracking.py` | Track an app by URL/id, refresh one app, App Store search |
 | `scout/remote.py` | Remote access: tunnel address from cloudflared's metrics, launcher build + `firebase deploy` (job `remote_publish`) |
-| `deploy/firebase/` | Launcher page for remote access (Firebase Hosting); built into `data/firebase/` at deploy |
-| `web/src/` | React 19 + Vite + Tailwind 4 + ECharts 6. `main.tsx` routes (pages lazy-loaded), `components/ui.tsx` shared UI, `components/Chart.tsx`, `components/Video.tsx` (preview player, hls.js on demand), `pages/*` |
+| `deploy/firebase/` | Old launcher page for remote access (Firebase Hosting); built into `data/firebase/` at deploy. Not used while the online version is live |
+| `deploy/cloud/` | Online version: `db.sh` (restore / save / seed the dump in the release `db`), `firebase.json` (SPA rewrite, headers); the workflow builds `site/` here |
+| `.github/workflows/cloud.yml` | The cloud run: Postgres in Docker, restore, `cloud-run`, save, `build:static`, `export-static`, Firebase deploy |
+| `web/src/` | React 19 + Vite + Tailwind 4 + ECharts 6. `main.tsx` routes (pages lazy-loaded), `components/ui.tsx` shared UI, `components/Chart.tsx`, `components/Video.tsx` (preview player, hls.js on demand), `pages/*`. `static.ts`: the API answered in the browser from the exported JSON in static builds (`npm run build:static`, flag `STATIC` in `brand.ts`) |
 | `tests/` | pytest suite (offline + `live` marker), fixtures |
-| `scripts/` | `install-launchd.sh` (worker, server, tunnel), `remote.sh` (Cloudflare quick tunnel), `screenshots.py` (Playwright page check) |
+| `scripts/` | `install-launchd.sh` (worker, server, tunnel), `remote.sh` (Cloudflare quick tunnel), `screenshots.py` (Playwright page check of the full app), `online_check.py` (every page of the online version at 390 and 1280 px) |
 
 ## Run, test, verify
 
@@ -79,6 +93,10 @@ labels are `com.hitseer.worker` / `com.hitseer.server` / `com.hitseer.tunnel`; t
 .venv/bin/python scripts/screenshots.py /tmp/shots  # every page: page errors, console errors, failed /api calls
 .venv/bin/python -m scout doctor                    # live source check
 .venv/bin/python -m scout job <name>                # run one job now
+# online version (CLOUD.md): build, export and check every page like Firebase serves it
+(cd web && npm run build:static) && .venv/bin/python -m scout export-static /tmp/site-data
+.venv/bin/python scripts/online_check.py web/dist-static /tmp/site-data
+gh run list --workflow cloud                        # cloud runs; gh run view <id> --log for one
 ```
 
 The test database name must end in `_test`; `tests/conftest.py` refuses anything else before it drops it. Tests
@@ -120,6 +138,14 @@ point `SCOUT_DATA_DIR` at a temporary folder so they never touch `data/admin-pas
   example a missing token). Missing tokens never fail a job.
 - **API**: viewer = read, member = read + workspace + AI + X-Ray + track, admin = jobs + users. Session writes need
   `X-CSRF-Token`; API keys do not.
+- **Two front ends from one UI.** The static build (`STATIC` true) answers GETs in the browser (`web/src/static.ts`)
+  and refuses writes with 403. When a page gets a new GET route, add it to `ROUTES` in `static.ts`; when a filter,
+  sort or field changes in `queries.py`, port it to `static.ts` (`matcher` = `_where`, `sorter` = `SORTS`); hide new
+  write buttons with `!STATIC`. Run `scripts/online_check.py` before pushing UI changes.
+- **Time-boxed jobs.** Cloud runs give each job a deadline. A new job with a long loop calls `_out_of_time(stats)` at
+  the top of each iteration (between requests, never inside a transaction) and, when it walks a fixed list, iterates
+  with `_rotating(key, items)` so the next run continues where it stopped. Put the job in a lane, `ANALYZE` or `SKIP`
+  in `scout/cloud.py` (a test fails otherwise).
 - **Charts in the UI** follow the dataviz rules used throughout: one y-axis, colour follows the entity, a legend only
   for two or more series, a table view on every chart, separate light and dark palettes.
 
@@ -179,10 +205,23 @@ point `SCOUT_DATA_DIR` at a temporary folder so they never touch `data/admin-pas
   explicitly told the agent to do it itself. Never work around a refusal (no other way of starting cloudflared); ask
   the owner, who can also run the command in a terminal. After a reboot the tunnel is down until someone runs
   `scripts/remote.sh start` (or the LaunchAgents are installed).
+- Online version: Firebase rewrites every unknown path to `index.html`, so a missing data file comes back as HTML
+  with status 200; `static.ts` treats any non-JSON answer as 404. The static build reads `import.meta.env.MODE`
+  (`vite build --mode static`, output `web/dist-static`); `web/src/vite-env.d.ts` provides the types.
+- Online version: never run a worker with `SCOUT_REMOTE_ENABLED=true` while it is live; `remote_publish` would deploy
+  the old launcher over the website (same Firebase project `hitseer-ai`).
+- Cloud runs: six lanes each hold a job-lock connection and a query connection, so the workflow sets
+  `SCOUT_DB_POOL_MAX=30` (default 12). The runner's own `pg_dump` is older than Postgres 17, so `deploy/cloud/db.sh`
+  runs `pg_dump` / `pg_restore` inside the `pg` container. `save` refuses a database with fewer than 1,000 apps.
+- The release `db` holds the whole database (password hashes, AI prompts): the repository must stay private.
+  `static_export.py` reads market tables only and scrubs local paths (`LOCAL_PATH`); `tests/test_static_export.py`
+  seeds private rows and fails if any reaches the export, so add new private data there.
 
 ## Handoff checklist after every change
 
-1. `.venv/bin/python -m pytest` green (and `npm run build` if the UI changed).
+1. `.venv/bin/python -m pytest` green (and `npm run build` plus `npm run build:static` with `scripts/online_check.py`
+   if the UI changed).
 2. README, this file and [PROGRESS.md](PROGRESS.md) updated; [FEATURE_PARITY.md](FEATURE_PARITY.md) if a feature
    changed status; [KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md) if a limit appeared or went away.
-3. Commit and push to `moaazafzal/hitseer-ai` (private).
+3. Commit and push to `moaazafzal/hitseer-ai` (private). A push does not publish the website; the next cloud run
+   does (or `gh workflow run cloud -f publish_only=true`).

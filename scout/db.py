@@ -39,7 +39,7 @@ def pool() -> ConnectionPool:
     with _lock:
         if _pool is None:
             _pool = ConnectionPool(
-                url(), min_size=1, max_size=12, kwargs={"row_factory": dict_row, "autocommit": True}, open=True
+                url(), min_size=1, max_size=config.DB_POOL_MAX, kwargs={"row_factory": dict_row, "autocommit": True}, open=True
             )
         return _pool
 

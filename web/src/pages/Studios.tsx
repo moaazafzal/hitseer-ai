@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { api } from "../api";
+import { STATIC } from "../brand";
 import { AddToList, AppTable, AppTitle, Badge, Button, Card, Empty, ErrorBox, ExportLinks, Input, KV, Notice, Page, Pager, PlatformBadge, Select, Spinner, Tag, fmtDate, fmtInt, useApi } from "../components/ui";
 import { FilterBar, useFilters } from "./Search";
 
@@ -82,8 +83,10 @@ export function StudioDetail() {
   return (
     <Page title={d.name} subtitle={<span className="flex items-center gap-2"><PlatformBadge p={d.platform} />{d.country && <span>{d.country}</span>}{d.publisher && <Link to={`/publishers/${d.publisher_slug}`}><Badge tone="accent">{d.publisher}</Badge></Link>}</span>}
       actions={<>
-        <Button onClick={() => upd.mutate({ starred: !d.starred })}>{d.starred ? "★ Starred" : "☆ Star"}</Button>
-        <Button onClick={() => upd.mutate({ watched: !d.watched })}>{d.watched ? "Watching" : "Watch new games"}</Button>
+        {!STATIC && <>
+          <Button onClick={() => upd.mutate({ starred: !d.starred })}>{d.starred ? "★ Starred" : "☆ Star"}</Button>
+          <Button onClick={() => upd.mutate({ watched: !d.watched })}>{d.watched ? "Watching" : "Watch new games"}</Button>
+        </>}
         <AddToList developerId={d.id} />
       </>}>
       <div className="grid lg:grid-cols-3 gap-4">
@@ -98,11 +101,11 @@ export function StudioDetail() {
         <Card title="Publisher link">
           {d.publisher ? <div className="mb-2">Linked to <Link className="link" to={`/publishers/${d.publisher_slug}`}>{d.publisher}</Link>, score {Number(d.publisher_score || 0).toFixed(2)}{d.extra?.publisher_manual && " (set by hand)"}</div> : <div className="mb-2 text-ink-2">No publisher link (score below 0.7 or no evidence).</div>}
           <Evidence rows={d.evidence} />
-          <div className="flex gap-1 mt-3">
+          {!STATIC && <div className="flex gap-1 mt-3">
             <Select value={pub} onChange={setPub} options={[["", "Set publisher by hand…"], ...(pubs.data || []).map((p: any) => [String(p.id), p.name] as [string, string])]} />
             <Button small disabled={!pub} onClick={() => upd.mutate({ publisher_id: Number(pub) })}>Link</Button>
             {d.publisher && <Button small kind="danger" onClick={() => upd.mutate({ clear_publisher: true })}>Unlink</Button>}
-          </div>
+          </div>}
         </Card>
         <Card title="Transfers">
           {d.transfers.length === 0 ? <div className="text-ink-2 text-[13px]">No transfers in or out.</div> : d.transfers.map((t: any, i: number) => (
@@ -141,7 +144,7 @@ export function Publishers() {
           ))}
         </div>
       )}
-      <Card title="Add a publisher">
+      {!STATIC && <Card title="Add a publisher">
         <form className="grid md:grid-cols-5 gap-2" onSubmit={(e) => { e.preventDefault(); if (form.name) add.mutate(); }}>
           <Input placeholder="Name" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
           <Input placeholder="Domains (comma separated)" value={form.domains} onChange={(e) => setForm({ ...form, domains: e.target.value })} />
@@ -150,7 +153,7 @@ export function Publishers() {
           <Button type="submit" kind="primary" disabled={add.isPending}>Add + rescan</Button>
         </form>
         {add.error && <div className="text-bad text-[12px] mt-1">{String((add.error as any).message)}</div>}
-      </Card>
+      </Card>}
     </Page>
   );
 }

@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { Chart, pivot } from "../components/Chart";
+import { STATIC } from "../brand";
 import { AppTable, AppTitle, Badge, Card, Empty, ErrorBox, ExportLinks, Icon, Markdown, Notice, Page, Pager, Select, Spinner, Tabs, Tag, ago, fmtDate, fmtDateTime, fmtInt, useApi } from "../components/ui";
 import { FilterBar, SaveSearch, useFilters } from "./Search";
 
@@ -198,7 +199,7 @@ export function Charts() {
             <Select value={country} onChange={(v) => set({ country: v })} options={(countries.length ? countries : [country]).map((c) => [c, c.toUpperCase()] as [string, string])} />
             <Select value={chart} onChange={(v) => set({ chart: v })} options={(charts.length ? charts : [chart]).map((c) => [c, label(c)] as [string, string])} />
             {platform === "ios" && <Select value={category} onChange={(v) => set({ category: v })} options={(cats.length ? cats : [category]).map((c) => [c, genres[c] || c] as [string, string])} />}
-            <input type="datetime-local" value={at} onChange={(e) => set({ at: e.target.value })} className="bg-surface border border-line rounded-lg px-2 py-1 text-[13px]" title="Show the chart as it was at this time" />
+            {!STATIC && <input type="datetime-local" value={at} onChange={(e) => set({ at: e.target.value })} className="bg-surface border border-line rounded-lg px-2 py-1 text-[13px]" title="Show the chart as it was at this time" />}
           </>}
         </div>
       </Card>
@@ -317,7 +318,7 @@ export function Showcase() {
                 <div className="flex items-center justify-between gap-2"><AppTitle r={a} />{a.best_rank && <Badge tone="accent">#{a.best_rank}</Badge>}</div>
                 <div className="flex gap-1.5 overflow-x-auto scrollbar-thin pb-1">
                   {(a.screenshots || []).map((s: string) => <img key={s} src={s} alt="" loading="lazy" referrerPolicy="no-referrer" onClick={() => setZoom(s)} className="h-44 rounded-md border border-line cursor-zoom-in" />)}
-                  {!(a.screenshots || []).length && <div className="text-ink-2 text-[12px] py-8">No screenshots stored.</div>}
+                  {!(a.screenshots || []).length && <div className="text-ink-2 text-[12px] py-8">{STATIC ? "Screenshots are on the game's page." : "No screenshots stored."}</div>}
                 </div>
                 <div className="flex flex-wrap gap-1">{(a.tags || []).slice(0, 5).map((t: string) => <Tag key={t} t={t} />)}</div>
               </div>

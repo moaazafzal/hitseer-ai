@@ -10,5 +10,7 @@ __pycache__/
 # web
 web/node_modules/
 web/dist/
+web/dist-static/
+deploy/cloud/site/
 # macOS
 .DS_Store

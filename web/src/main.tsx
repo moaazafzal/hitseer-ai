@@ -4,8 +4,9 @@ import { BrowserRouter, Route, Routes } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import "./index.css";
 import { api, setCsrf } from "./api";
+import { STATIC } from "./brand";
 import { Shell } from "./components/Shell";
-import { Spinner } from "./components/ui";
+import { Notice, Page, Spinner } from "./components/ui";
 import { Login } from "./pages/Login";
 
 // Pages load on first visit (one chunk per page file; ECharts and hls.js become shared chunks), so the first screen
@@ -58,6 +59,11 @@ const Settings = page(admin, "Settings");
 
 const qc = new QueryClient({ defaultOptions: { queries: { staleTime: 60_000, retry: 1, refetchOnWindowFocus: false } } });
 
+// The online version is read-only: these pages need the full app (its own database, Claude, the X-Ray tools).
+function FullAppOnly({ title }: { title: string }) {
+  return <Page title={title}><Notice>This page is part of the full app. The online version is read-only: it shows the collected market data, updated about four times a day.</Notice></Page>;
+}
+
 function NotFound() {
   return <div className="p-10 text-center text-ink-2">Page not found.</div>;
 }
@@ -100,15 +106,15 @@ function App() {
         <Route path="/ads" element={<Ads />} />
         <Route path="/xray" element={<XRay />} />
         <Route path="/xray/:id" element={<XRayDetail />} />
-        <Route path="/ai" element={<Playground />} />
+        <Route path="/ai" element={STATIC ? <FullAppOnly title="AI Playground" /> : <Playground />} />
         <Route path="/ideas" element={<Ideas />} />
         <Route path="/ideas/:id" element={<IdeaDetail />} />
-        <Route path="/lists" element={<Lists />} />
-        <Route path="/lists/:id" element={<ListDetail />} />
-        <Route path="/saved" element={<Saved />} />
-        <Route path="/alerts" element={<Alerts />} />
+        <Route path="/lists" element={STATIC ? <FullAppOnly title="Watchlists" /> : <Lists />} />
+        <Route path="/lists/:id" element={STATIC ? <FullAppOnly title="Watchlists" /> : <ListDetail />} />
+        <Route path="/saved" element={STATIC ? <FullAppOnly title="Saved Searches" /> : <Saved />} />
+        <Route path="/alerts" element={STATIC ? <FullAppOnly title="Alerts" /> : <Alerts />} />
         <Route path="/health" element={<Health user={user} />} />
-        <Route path="/settings" element={<Settings user={user} />} />
+        <Route path="/settings" element={STATIC ? <FullAppOnly title="Settings & API" /> : <Settings user={user} />} />
         <Route path="*" element={<NotFound />} />
       </Routes>
       </Suspense>

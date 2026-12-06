@@ -4,7 +4,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { api } from "../api";
 import { Badge, Button, Card, Empty, ErrorBox, Icon, Input, KV, Notice, Page, Pager, PlatformBadge, Select, Spinner, Tabs, ago, fmtDate, fmtDateTime, fmtInt, useApi } from "../components/ui";
 import { useFilters } from "./Search";
-import { IS_LOCAL } from "../brand";
+import { IS_LOCAL, STATIC } from "../brand";
 
 // ------------------------------------------------------------------------ Ad library
 const LIBRARY: Record<string, string> = { meta: "Meta Ad Library", tiktok: "TikTok Ad Library", google: "Google Ads Transparency" };
@@ -151,8 +151,8 @@ export function XRay() {
   const q = useApi<any>(`/api/xray${sdk ? `?sdk=${encodeURIComponent(sdk)}` : ""}`, { refetch: 10000 });
   return (
     <Page title="X-Ray" subtitle="What a game is built with: engine and version, scripting backend, every SDK (ads, mediation, attribution, publisher SDKs), public ad-account keys and permissions.">
-      {q.data && !q.data.extractor_ready && <Notice tone="warn">The Aqua extractor is not set up. Run <code>~/Desktop/Aqua/extractor/setup.sh</code> once.</Notice>}
-      <NewXray />
+      {!STATIC && q.data && !q.data.extractor_ready && <Notice tone="warn">The Aqua extractor is not set up. Run <code>~/Desktop/Aqua/extractor/setup.sh</code> once.</Notice>}
+      {!STATIC && <NewXray />}
       <Tabs tabs={[["reports", `Reports${q.data?.queued ? ` (${q.data.queued} running)` : ""}`], ["sdks", "SDK integrations"]]} value={tab} onChange={setTab} />
       {q.isLoading ? <Spinner /> : q.error ? <ErrorBox error={q.error} /> : tab === "reports" ? (
         <Card actions={sdk && <Button small onClick={() => setSdk("")}>Clear filter: {sdk}</Button>}>
@@ -232,7 +232,7 @@ export function XRayDetail() {
         </div>
       </Card>
       {(r.permissions || []).length > 0 && <Card title={`Permissions (${r.permissions.length})`}><div className="flex flex-wrap gap-1">{r.permissions.map((p: string) => <Badge key={p}>{p.replace("android.permission.", "")}</Badge>)}</div></Card>}
-      {r.dna && <Card title="Game DNA"><div className="text-[13px] whitespace-pre-wrap max-h-[480px] overflow-auto scrollbar-thin">{r.dna.summary_md || JSON.stringify(r.dna.state, null, 2)}</div><div className="text-[12px] text-ink-2 mt-2">Full output: <code>{r.out_dir}</code></div></Card>}
+      {r.dna && <Card title="Game DNA"><div className="text-[13px] whitespace-pre-wrap max-h-[480px] overflow-auto scrollbar-thin">{r.dna.summary_md || JSON.stringify(r.dna.state, null, 2)}</div>{r.out_dir && <div className="text-[12px] text-ink-2 mt-2">Full output: <code>{r.out_dir}</code></div>}</Card>}
     </Page>
   );
 }

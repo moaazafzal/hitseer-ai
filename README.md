@@ -8,8 +8,9 @@ where no free, permitted data source exists, the app says so instead of showing 
 Formerly "Aqua Scout" and, for a day, "Hitvane" (renamed 2026-12-06; code names such as the `scout` package and
 the `aquascout` database are unchanged, see [Docs/AGENTS.md](Docs/AGENTS.md#name)).
 
-- Web app: <http://127.0.0.1:8710> on the Mac; from anywhere: <https://hitseer-ai.web.app> (live while the Mac is on and the tunnel runs)
-  ([remote access](Docs/REMOTE_ACCESS.md))
+- Online, no Mac needed: <https://hitseer-ai.web.app>, a read-only copy updated about four times a day by GitHub
+  Actions ([cloud version](Docs/CLOUD.md))
+- Full app (AI, X-Ray, watchlists, alerts, edits) when it runs on a Mac: <http://127.0.0.1:8710>
 - REST API: <http://127.0.0.1:8710/api/docs>
 - MCP server for Claude Code and other agents: `python -m scout mcp` (29 read-only tools)
 - Status, numbers and what changed: [Docs/PROGRESS.md](Docs/PROGRESS.md)
@@ -52,9 +53,11 @@ cp .env.example .env              # optional: every setting has a default
 `init` creates the `admin` user and writes its generated password to `data/admin-password.txt` (mode 600). Sign in
 and change it under Settings. Set `SCOUT_ADMIN_PASSWORD` before the first `init` if you prefer your own.
 
-## Run
+## Run (full app on a Mac)
 
-Two processes: the worker (scheduler, 29 jobs) and the web server.
+The online version needs none of this. To run the full app, first pause the cloud runs and load their database
+([CLOUD.md](Docs/CLOUD.md#running-the-full-app-on-a-mac-again)). Two processes: the worker (scheduler, 29 jobs) and
+the web server.
 
 ```bash
 .venv/bin/python -m scout worker      # collects and analyses on a schedule; runs overdue jobs at start
@@ -70,22 +73,32 @@ scripts/install-launchd.sh install    # status | restart | uninstall
 
 The server mounts `web/dist/assets` at start, so restart it after the first `npm run build`.
 
-## Remote access
+## Online version (no Mac needed)
 
-The team can open the app from anywhere at a fixed Firebase address while it keeps running on the Mac: a free
-Firebase Hosting launcher page forwards to a Cloudflare quick tunnel (no account, no card), and the worker republishes
-the tunnel address whenever it changes. Off by default; setup, security and limits in
-[Docs/REMOTE_ACCESS.md](Docs/REMOTE_ACCESS.md).
-
-Open access (`SCOUT_OPEN_ACCESS=true`, on in this install) removes the sign-in page: anyone with the address gets in,
-through the tunnel with member rights only, no API keys, and AI / X-Ray capped per hour
-([details](Docs/REMOTE_ACCESS.md#open-access)).
+<https://hitseer-ai.web.app> needs nothing on the Mac. A GitHub Actions workflow (`.github/workflows/cloud.yml`)
+runs four times a day (00:17, 06:17, 12:17, 18:17 UTC): it restores the database from the private release `db`,
+collects for 7 minutes, analyses, saves the database and publishes the web app with the data as static files to
+Firebase Hosting (free Spark plan). Everything to read works online: dashboards, feeds, charts, movers, search with
+all filters, game, studio and publisher pages, pulse, opportunities, ads, X-Ray reports. AI, new X-Ray scans,
+watchlists, alerts, edits, exports, the REST API and MCP need the full app on a Mac. Anyone with the link can read
+the site (no sign-in; `noindex`); only market data is exported. Details, limits (2,000 free Actions minutes a month,
+Firebase transfer) and how to run it: [Docs/CLOUD.md](Docs/CLOUD.md).
 
 ```bash
-scripts/remote.sh start      # tunnel up + launcher pointed at it (status | publish | restart | stop)
-scripts/remote.sh publish    # point the launcher at the tunnel again now (the worker checks every 2 minutes)
-scripts/remote.sh page       # redeploy the launcher page itself after changing deploy/firebase
+gh run list --workflow cloud                 # recent runs
+gh workflow run cloud                        # run now (-f publish_only=true: republish without collecting)
+gh workflow disable cloud                    # pause it, e.g. while the full app collects on a Mac
 ```
+
+## Remote access (replaced by the online version)
+
+Before the online version, the team opened the app on the Mac through a Firebase launcher page and a Cloudflare quick
+tunnel. It is switched off (`SCOUT_REMOTE_ENABLED=false`) because its launcher would overwrite the online website in
+the same Firebase project; [Docs/REMOTE_ACCESS.md](Docs/REMOTE_ACCESS.md) keeps the setup for reference.
+
+Open access (`SCOUT_OPEN_ACCESS=true`) removes the sign-in page of the full app: anyone who can reach it gets in,
+through a tunnel with member rights only, no API keys, and AI / X-Ray capped per hour
+([details](Docs/REMOTE_ACCESS.md#open-access)).
 
 ## Command line
 
@@ -100,6 +113,8 @@ python -m scout user <name> --role member|viewer|admin [--password P]
 python -m scout apikey <user> <key name>
 python -m scout xray <file|folder|package> [--source path|adb|apkpure] [--dna]
 python -m scout mcp                  # MCP server on stdio
+python -m scout cloud-run [--budget 7] [--analyze 2] [--plan]   # one time-boxed cloud run (GitHub Actions)
+python -m scout export-static DIR    # the online version's data files
 ```
 
 ## Use it from Claude Code (MCP)
@@ -134,9 +149,10 @@ Add them to `.env`, then restart the worker and the server.
 ## Tests
 
 ```bash
-.venv/bin/python -m pytest                 # 132 offline tests; uses the aquascout_test database (dropped + recreated)
+.venv/bin/python -m pytest                 # 163 offline tests; uses the aquascout_test database (dropped + recreated)
 .venv/bin/python -m pytest -m live         # 5 live checks: one polite request per store
 .venv/bin/python scripts/screenshots.py OUT_DIR [--dark] [--pages /,/radar]   # every page, console + API errors
+.venv/bin/python scripts/online_check.py web/dist-static DATA_DIR             # every page of the online version
 ```
 
 See [Docs/TEST_MATRIX.md](Docs/TEST_MATRIX.md).
@@ -151,14 +167,18 @@ scout/              Python package
   api/main.py       FastAPI app (REST + SPA)
   mcp_server.py     MCP tools
   jobs.py worker.py scheduler and jobs
+  cloud.py          time-boxed cloud runs (lanes, due rules)
+  static_export.py  data files for the online version
   ingest.py         records -> apps, developers, snapshots, versions, change events
   queries.py        read queries shared by API and MCP
   xray.py           X-Ray / Game DNA / εxodus import
   migrations/       SQL migrations
 web/                React + Vite + Tailwind + ECharts UI
 tests/              pytest suite and fixtures
-scripts/            launchd installer, remote access (tunnel), screenshot checker
-deploy/firebase/    launcher page for remote access (Firebase Hosting)
+scripts/            launchd installer, remote access (tunnel), screenshot and online-version checkers
+deploy/cloud/       online version: database dump script, Firebase Hosting config (site built by the workflow)
+deploy/firebase/    old launcher page for remote access (Firebase Hosting)
+.github/workflows/  cloud.yml: the four-times-a-day cloud run
 Docs/               design, data sources, parity, limitations, progress
 data/               local only, never committed: backups, logs, X-Ray output, secret key, admin password
 ```
@@ -175,6 +195,8 @@ data/               local only, never committed: backups, logs, X-Ray output, se
 - X-Ray and Game DNA output is for internal analysis only: never ship or redistribute extracted material.
 - `data/` holds the admin password, the session key and backups (nightly `pg_dump`, newest 5 kept). It is in
   `.gitignore`.
+- The online version's database dump lives in the release `db` of this private repository and contains everything
+  (also password hashes and AI prompts): keep the repository private. The website itself gets market data only.
 
 ## Docs
 
@@ -183,4 +205,4 @@ data/               local only, never committed: backups, logs, X-Ray output, se
 [ARCHITECTURE](Docs/ARCHITECTURE.md) · [DATABASE_SCHEMA](Docs/DATABASE_SCHEMA.md) ·
 [IMPLEMENTATION_PLAN](Docs/IMPLEMENTATION_PLAN.md) · [TEST_MATRIX](Docs/TEST_MATRIX.md) ·
 [COST_REGISTER](Docs/COST_REGISTER.md) · [PROGRESS](Docs/PROGRESS.md) · [KNOWN_LIMITATIONS](Docs/KNOWN_LIMITATIONS.md) ·
-[REMOTE_ACCESS](Docs/REMOTE_ACCESS.md)
+[CLOUD](Docs/CLOUD.md) · [REMOTE_ACCESS](Docs/REMOTE_ACCESS.md)
