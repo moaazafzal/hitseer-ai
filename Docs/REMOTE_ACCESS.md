@@ -73,8 +73,9 @@ The sign-in page is reachable by anyone who has the address. What protects the r
 - The server still listens on 127.0.0.1 only; a request counts as remote when Cloudflare's headers
   (`cf-connecting-ip` / `cf-ray`) are present, which Cloudflare sets and overwrites.
 
-Before sharing the address: change the generated admin password (Admin page), give every person their own account
-with the lowest role that works (viewer, member), and remove accounts that are no longer needed.
+Before sharing the address: change the generated admin password (System → Settings & API → Change password), give
+every person their own account (Team card on the same page) with the lowest role that works (viewer, member), and
+remove accounts that are no longer needed.
 
 ## Limits
 
