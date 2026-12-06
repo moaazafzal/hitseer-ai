@@ -61,7 +61,8 @@ every feature's status is in [FEATURE_PARITY.md](FEATURE_PARITY.md).
   ran one, 3.5 hours late; the workflow was active and the status page showed no incident. Every update now starts a
   timer for the next one: the workflow `next` waits 50 minutes in the environment `hourly` (a wait timer, which needs no
   machine) and then starts `cloud`. The schedule stays as safety net, and the job `due` keeps updates at least 45 minutes
-  apart ([CLOUD.md](CLOUD.md#schedule-budget-and-what-runs)).
+  apart ([CLOUD.md](CLOUD.md#schedule-budget-and-what-runs)). The first update started by a timer came at 23:30 UTC, 59
+  minutes after the one before, was green and started the next timer; no scheduled start had come by then.
 - **Icon and share picture** (owner: "make a really great icon or images if needed from chat gpt"). Twelve ChatGPT
   concepts in two rounds; chosen: an eye with four rising chart bars as lashes and a spark as pupil, because it says
   "seer" and "charts" at once and still reads at 16 px (runner-up: a crystal ball). Redrawn as vector geometry in
