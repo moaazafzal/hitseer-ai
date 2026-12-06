@@ -14,6 +14,7 @@ from __future__ import annotations
 import json
 import shutil
 import subprocess
+import time
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -23,6 +24,7 @@ from . import config, db
 
 SITE_SRC = config.ROOT / "deploy" / "firebase"
 KV_KEY = "remote_endpoint"
+NOT_ANSWERING = "the tunnel does not answer yet; next run retries"
 
 
 def site_dir() -> Path:
@@ -107,7 +109,7 @@ def publish(force: bool = False) -> dict:
     if not force and last_published().get("url") == url:
         return {"url": url, "published": False}
     if not tunnel_alive(url):
-        return {"url": url, "published": False, "errors": ["the tunnel does not answer yet; next run retries"]}
+        return {"url": url, "published": False, "errors": [NOT_ANSWERING]}
     try:
         site = build_site(url)
         deploy(site)
@@ -118,3 +120,14 @@ def publish(force: bool = False) -> dict:
     db.x("""INSERT INTO kv(key, value, updated_at) VALUES (%s, %s, now())
             ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = now()""", (KV_KEY, db.j(value)))
     return {"url": url, "published": True, "site": value["site"]}
+
+
+def publish_now(wait_s: float = 120, every_s: float = 10) -> dict:
+    """Publish the current address right away (scripts/remote.sh start and publish). A new quick-tunnel address can
+    take up to a minute or two to answer, so this retries for wait_s instead of leaving it to the next job run."""
+    deadline = time.monotonic() + wait_s
+    while True:
+        result = publish(force=True)
+        if result.get("errors") != [NOT_ANSWERING] or time.monotonic() >= deadline:
+            return result
+        time.sleep(every_s)

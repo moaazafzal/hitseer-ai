@@ -30,7 +30,7 @@ browser ──> https://<project-id>.web.app        Firebase Hosting (free Spark
 | --- | --- |
 | Launcher page | `deploy/firebase/public/index.html` (`{{BRAND}}` is filled in at deploy), `firebase.json` (no-store for `endpoint.json`, noindex, security headers) |
 | Publisher | `scout/remote.py`, job `remote_publish` in `scout/jobs.py` (every 2 min, does nothing unless `SCOUT_REMOTE_ENABLED=true`) |
-| Tunnel | `scripts/remote.sh start|stop|restart|status|publish|page|run` (`page` redeploys the launcher itself, keeping the last address); LaunchAgent `tunnel` from `scripts/install-launchd.sh install` when remote access is on |
+| Tunnel | `scripts/remote.sh start|stop|restart|status|publish|page|run` (`start` also publishes the address, waiting up to 2 minutes for a new one to answer; `page` redeploys the launcher itself, keeping the last address); LaunchAgent `tunnel` from `scripts/install-launchd.sh install` when remote access is on |
 | Hardening | `scout/api/main.py` (`EdgeMiddleware`, login limits, X-Ray guard, `/api/healthz` CORS) |
 | Settings | `.env`: `SCOUT_REMOTE_ENABLED`, `SCOUT_FIREBASE_PROJECT`, `SCOUT_FIREBASE_ACCOUNT`, `SCOUT_TUNNEL_METRICS` (default `127.0.0.1:8711`), `SCOUT_FIREBASE_BIN`, `SCOUT_REMOTE_ORIGINS` (default: the two Firebase addresses) |
 
@@ -50,8 +50,9 @@ The deploy copy is built in `data/firebase/` (never committed). cloudflared repo
    SCOUT_FIREBASE_PROJECT=<project-id>
    SCOUT_FIREBASE_ACCOUNT=<google account used by firebase login>
    ```
-5. Start the tunnel and publish: `scripts/remote.sh start` then `scripts/remote.sh publish`. Restart the worker so it
-   reads `.env` (`scripts/install-launchd.sh restart`, or stop and start the manual runs).
+5. Start the tunnel: `scripts/remote.sh start`. It also publishes the address on the launcher (it waits up to 2
+   minutes for a new address to answer; after that the worker's job keeps trying every 2 minutes). Restart the worker
+   so it reads `.env` (`scripts/install-launchd.sh restart`, or stop and start the manual runs).
 6. Make it survive reboots: `scripts/remote.sh stop`, then `scripts/install-launchd.sh install` (worker, server and
    tunnel as LaunchAgents).
 7. Check: `scripts/remote.sh status`, then open `https://<project-id>.web.app` from a phone on mobile data.
@@ -90,8 +91,11 @@ with the lowest role that works (viewer, member), and remove accounts that are n
 - Done: project `hitseer-ai` created on the Spark plan, launcher deployed and checked in Chrome (it shows "Not set up
   yet" because no tunnel address was published), `.env` has `SCOUT_REMOTE_ENABLED=true` and
   `SCOUT_FIREBASE_PROJECT=hitseer-ai`, worker and server restarted (29 jobs; `remote_publish` skips with "no tunnel").
-- Waiting for the owner: starting the tunnel (`scripts/remote.sh start`, then `scripts/remote.sh publish`). The agent
-  did not start it: making the Mac's server reachable from the internet needs the owner's explicit go.
+- Waiting for the owner: starting the tunnel, one command in a terminal on the Mac:
+  `cd ~/Desktop/Aqua/aqua-scout && scripts/remote.sh start`. The agent tried twice (the second time after the owner
+  asked to fix the "Not set up yet" page) and Claude Code's auto-mode permission check refused both times: opening
+  the Mac's server to the internet has to come from the owner. The agent did not work around it. Since then `start`
+  also publishes the address, so no second command is needed.
 - Then: open <https://hitseer-ai.web.app> from a phone on mobile data, sign in, change the admin password, and
   install the LaunchAgents so the tunnel survives reboots.
 
@@ -105,6 +109,7 @@ then says the Mac is offline. To take the page down too: `firebase hosting:disab
 
 | Symptom | Check |
 | --- | --- |
+| Launcher says "Not set up yet" | No address was ever published: run `scripts/remote.sh start` on the Mac (it publishes too), then `scripts/remote.sh status` |
 | Launcher says "offline" while the Mac is on | `scripts/remote.sh status`: is there a tunnel address, and does it match the published one? `data/logs/tunnel.log` |
 | Address never republished | Jobs page, `remote_publish` runs and their errors; `firebase login:list` (the CLI login can expire: `firebase login --reauth`) |
 | Sign-in fails with 429 | Too many failed sign-ins; wait 5 minutes |

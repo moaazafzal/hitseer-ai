@@ -78,8 +78,8 @@ the tunnel address whenever it changes. Off by default; setup, security and limi
 [Docs/REMOTE_ACCESS.md](Docs/REMOTE_ACCESS.md).
 
 ```bash
-scripts/remote.sh start      # tunnel up (status | publish | restart | stop)
-scripts/remote.sh publish    # point the launcher at it now (the worker does it every 2 minutes)
+scripts/remote.sh start      # tunnel up + launcher pointed at it (status | publish | restart | stop)
+scripts/remote.sh publish    # point the launcher at the tunnel again now (the worker checks every 2 minutes)
 scripts/remote.sh page       # redeploy the launcher page itself after changing deploy/firebase
 ```
 

@@ -186,3 +186,22 @@ def test_deploy_page_keeps_the_last_published_address(remote_on):
     assert remote.deploy_page()["url"] == first["url"]
     endpoint = json.loads((site / "public" / "endpoint.json").read_text())
     assert endpoint["url"] == first["url"] and endpoint["published_at"] == published_at
+
+
+def test_publish_now_waits_for_a_new_tunnel_to_answer(remote_on, monkeypatch):
+    remote_on["alive"] = False
+    naps = []
+
+    def nap(seconds):
+        naps.append(seconds)
+        remote_on["alive"] = len(naps) >= 2  # the new address answers on the third try
+
+    monkeypatch.setattr(remote.time, "sleep", nap)
+    r = remote.publish_now(wait_s=60, every_s=10)
+    assert r["published"] is True and naps == [10, 10] and len(remote_on["deploys"]) == 1
+    remote_on["alive"] = False
+    r = remote.publish_now(wait_s=0)  # gives up at the deadline; the worker's job keeps trying
+    assert r["published"] is False and r["errors"] == [remote.NOT_ANSWERING]
+    remote_on["fail"], remote_on["alive"] = "Error: not logged in", True
+    naps.clear()
+    assert "firebase deploy" in remote.publish_now(wait_s=60)["errors"][0] and naps == []  # no retry on other errors
