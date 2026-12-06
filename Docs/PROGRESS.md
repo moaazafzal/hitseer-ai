@@ -42,7 +42,11 @@ every feature's status is in [FEATURE_PARITY.md](FEATURE_PARITY.md).
   charts up to 24 times a day, so list-walking jobs now keep a cycle (`ROTATING`, kv `cycle:<job>`): a cycle spans
   as many runs as it needs, no item twice, and the next one starts when the job's period has passed; other jobs are
   due from `period - RUN_EVERY_H / 2` (`SCOUT_CLOUD_EVERY_H=1`). The workflow makes an empty commit after 45 days
-  without a push, because GitHub pauses schedules of public repositories after 60 quiet days.
+  without a push, because GitHub pauses schedules of public repositories after 60 quiet days. Test run 47689494887
+  (manual, still private, 9 minutes): restored the encrypted dump (62 MB) in 24 s, the three rotating jobs started
+  their cycles and stopped at their deadline, 31,182 apps saved (64 MB dump, 66.8 MB encrypted), release rotated to
+  the two `.enc` files; live site fine at 320, 390 and 1280 px. Repository made public at about 19:20 UTC; an
+  anonymous download of the dump gets only the encrypted file (`Salted__` header) and the old plain asset answers 404.
 - **Switch-over done** (owner approved creating the deploy key and keeping 5 Hosting releases). Local worker
   stopped 09:13 UTC with no job running, database dumped (58 MB, 27,216 games; test restore clean) and uploaded to
   the release `db`; service account `github-deploy` (role Firebase Hosting Admin only), its JSON key stored as the
