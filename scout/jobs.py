@@ -17,12 +17,13 @@ from collections import defaultdict
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta, timezone
 from itertools import zip_longest
+from pathlib import Path
 from typing import Callable
 
 from . import config, db, ingest, queries
 from .http import Blocked, HttpError, NotFound
 from .sources import ads as ad_sources
-from .sources import appads, apple, play, snap, steam
+from .sources import appads, apple, google_ads, play, snap, steam
 
 log = logging.getLogger("scout.jobs")
 
@@ -935,6 +936,70 @@ def snap_ads(limit: int = 250) -> dict:
 
 
 # =================================================================================== analysis
+# ----------------------------------------------------------------------------------- ads on Google
+GOOGLE_HISTORY = 60  # weekly reads whose number of running ads is kept
+
+
+def _google_studios() -> list[dict]:
+    """Studios with games and the names their company may advertise under: the store account, the seller on the App Store
+    (the legal name) and those of the account that has most of their games on the other store."""
+    studios = {r["id"]: r for r in db.q("""SELECT id, country, ARRAY[name, extra->>'seller_name'] AS names FROM developers
+                                           WHERE platform IN ('ios', 'android') AND game_count > 0""")}
+    own = {i: s["names"] for i, s in studios.items()}
+    for r in db.q("""SELECT id, other FROM (SELECT a.developer_id AS id, c.developer_id AS other, count(*) AS n,
+                                                   sum(count(*)) OVER (PARTITION BY a.developer_id) AS of
+                                            FROM apps a JOIN apps c ON c.id = a.counterpart_id
+                                            WHERE a.is_game AND c.developer_id IS NOT NULL GROUP BY 1, 2) x WHERE n * 2 > of"""):
+        if r["id"] in studios and r["other"] in own:
+            studios[r["id"]] = {**studios[r["id"]], "names": [*own[r["id"]], *own[r["other"]]]}
+    return list(studios.values())
+
+
+def _google_row(a: dict, day: str) -> dict:
+    return {"id": a["id"], "name": a["name"] or a["legal"] or a["id"], "legal_name": a["legal"], "country": a["country"], "day": day,
+            **{k: a[k] for k in ("ads", "running", "month", "new")}, "new_before": a["before"],
+            "views_min": a["views"][0], "views_max": a["views"][1], "play_views": a["shown_on"].get("play", 0),
+            "first_day": a["first"], "last_day": a["last"],
+            **{k: db.j(a[k]) for k in ("formats", "shown_on", "countries", "months", "top", "accounts")}, "history": db.j({day: a["running"]})}
+
+
+@job("google_ads", {"trigger": "interval", "hours": 1},
+     "Ads on Google by studio: matches the weekly read of Google's Ads Transparency Center files (EEA and Turkey, last 12 "
+     "months) with the studios.", group="analyze", stale_after_h=24 * 8)
+def google_ads_job() -> dict:
+    if not config.GOOGLE_ADS_FILE or not Path(config.GOOGLE_ADS_FILE).exists():
+        return {"skipped": True, "reason": "no read of Google's files here (SCOUT_GOOGLE_ADS_FILE)"}
+    meta, advertisers = google_ads.load(config.GOOGLE_ADS_FILE)
+    names = google_ads.by_name(_google_studios())
+    companies, studios = defaultdict(list), defaultdict(set)
+    for a in advertisers:
+        ours = google_ads.studios_of(a, names)
+        if ours or a["month"] and a["shown_on"].get("play") and a["ads"] / a["all_ads"] >= google_ads.MIN_SHARE:
+            key = google_ads.company(a["legal"] or a["name"])[0] or a["id"], a["country"]
+            companies[key].append(a)
+            studios[key] |= ours
+    rows, links = [], []
+    for key, accounts in companies.items():
+        rows.append(_google_row(google_ads.joined(accounts, meta["day"]), meta["day"]))
+        links += [(rows[-1]["id"], s) for s in studios[key]]
+    if not rows:
+        raise ValueError("the read of Google's files has no company with ads for games")  # keep what we have
+    cols = list(rows[0])
+    with db.conn() as c, c.transaction():
+        c.cursor().executemany(
+            f"""INSERT INTO google_advertisers({", ".join(cols)}) VALUES ({", ".join(f"%({k})s" for k in cols)})
+                ON CONFLICT (id) DO UPDATE SET {", ".join(f"{k} = EXCLUDED.{k}" for k in cols if k not in ("id", "history"))},
+                  history = (SELECT jsonb_object_agg(key, value) FROM (
+                    SELECT key, value FROM jsonb_each(google_advertisers.history || EXCLUDED.history) ORDER BY key DESC LIMIT {GOOGLE_HISTORY}) h)""",
+            rows)
+        gone = c.execute("DELETE FROM google_advertisers WHERE NOT id = ANY(%s)", ([r["id"] for r in rows],)).rowcount
+        c.execute("DELETE FROM google_advertiser_studios")
+        c.cursor().executemany("INSERT INTO google_advertiser_studios(advertiser_id, developer_id) VALUES (%s, %s)", links)
+    _kv_put("google_ads", meta)
+    return {"day": meta["day"], "companies": len(rows), "with_studio": len({a for a, _ in links}), "studios": len({s for _, s in links}),
+            "gone": gone}
+
+
 @job("tag_refresh", {"trigger": "cron", "hour": 2, "minute": 30}, "Re-applies rule tags to every app (after taxonomy changes).", group="analyze")
 def tag_refresh() -> dict:
     from .analysis import tags as tagging

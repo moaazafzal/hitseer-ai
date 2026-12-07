@@ -8,9 +8,13 @@ from __future__ import annotations
 import logging
 import threading
 import time
+import urllib.error
+import urllib.request
 import urllib.robotparser
 from dataclasses import dataclass
 from datetime import date
+from http.client import HTTPException
+from typing import Iterator
 from urllib.parse import urlsplit
 
 import httpx
@@ -43,6 +47,7 @@ SOURCES: dict[str, Source] = {
         Source("app_ads_txt", 0.5, robots=True, retries=1, timeout=15.0, per_host=True),
         Source("meta_api", 1.5),
         Source("snap_api", 1.5),                   # Ads Gallery API, open to third parties; no limit documented
+        Source("google_ads", 0.2, timeout=60.0),   # files for free download (Cloud Storage); per reading process
         Source("exodus", 1.0),
         Source("generic", 1.0, robots=True, per_host=True),
     ]
@@ -169,6 +174,30 @@ def fetch(url: str, source: str = "generic", *, params: dict | None = None, head
     _report(source, False, msg)
     _note_failure(key)
     raise HttpError(msg, getattr(last_exc, "status", None))
+
+
+def lines(url: str, source: str, *, size: int | None = None) -> Iterator[bytes]:
+    """The lines of a large public file while it downloads; nothing is stored. One attempt: a broken connection, an error
+    status or a file that is not `size` bytes long raises HttpError, and the caller starts that file again. Uses urllib,
+    which needs half of httpx's computing time for hundreds of gigabytes."""
+    spec = SOURCES[source]
+    _pace(spec)
+    got, rest = 0, b""
+    try:
+        with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": config.USER_AGENT}), timeout=spec.timeout) as r:
+            while chunk := r.read(1 << 20):
+                got += len(chunk)
+                parts = (rest + chunk).split(b"\n")
+                rest = parts.pop()
+                yield from parts
+    except urllib.error.HTTPError as e:
+        raise HttpError(f"{e.code} {url}", e.code) from e
+    except (OSError, HTTPException) as e:
+        raise HttpError(f"{url}: {type(e).__name__} after {got} bytes") from e
+    if size is not None and got != size:
+        raise HttpError(f"{url}: {got} of {size} bytes")
+    if rest:
+        yield rest
 
 
 _fail_counts: dict[str, list[float]] = {}

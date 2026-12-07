@@ -33,7 +33,7 @@ LANES: dict[str, list[str]] = {
     "web": ["app_ads_txt", "exodus_trackers"],
     "snapchat": ["snap_ads"],
 }
-ANALYZE = ["tag_refresh", "publishers", "opportunities", "radar", "maintenance"]
+ANALYZE = ["google_ads", "tag_refresh", "publishers", "opportunities", "radar", "maintenance"]
 # Not in the cloud: X-Ray needs the extractor and large downloads, ads_import reads the AdScope database on the Mac,
 # alerts and AI tagging need the Mac (notifications, Claude Code), and the workflow replaces remote_publish and backup.
 SKIP = frozenset({"xray_queue", "xray_auto", "ads_import", "alerts", "ai_tagging", "remote_publish", "backup"})

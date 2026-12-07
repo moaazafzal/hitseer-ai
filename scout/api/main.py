@@ -626,6 +626,19 @@ def ad(ad_id: int, user: dict = Depends(viewer)):
     return ok(a)
 
 
+@app.get("/api/google-ads")
+def google_companies(request: Request, limit: int = 50, offset: int = 0, user: dict = Depends(viewer)):
+    return ok(queries.google_companies(params(request), limit, offset))
+
+
+@app.get("/api/google-ads/{company_id}")
+def google_company(company_id: str, user: dict = Depends(viewer)):
+    g = queries.google_company(company_id)
+    if not g:
+        raise HTTPException(404, "company not found")
+    return ok(g)
+
+
 # ------------------------------------------------------------------------------------------ X-Ray
 @app.get("/api/xray")
 def xray_list(request: Request, limit: int = 50, offset: int = 0, user: dict = Depends(viewer)):

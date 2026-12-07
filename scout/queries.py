@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import shutil
+from collections import defaultdict
 from datetime import date, datetime, timedelta, timezone
 from typing import Any
 
@@ -188,6 +189,8 @@ def get_app(app_id: int) -> dict | None:
                 ([app_id, app.get("counterpart_id")],))
     app["ads_count"], app["ads_views"] = ads["n"], ads["views"]
     app["ad_check"] = ad_checks([app["developer_id"]]).get(app["developer_id"]) if app.get("developer_id") and app["platform"] != "steam" else None
+    app["google_ads"] = google_of([app["developer_id"]]).get(app["developer_id"], []) if app.get("developer_id") else []
+    app["google_day"] = (google_about() or {}).get("day")
     app["lists"] = db.q("SELECT l.id, l.name, l.kind FROM list_items li JOIN lists l ON l.id=li.list_id WHERE li.app_id=%s", (app_id,))
     app["provenance"] = {
         "detail_fetched_at": app.get("detail_fetched_at"), "page_fetched_at": app.get("page_fetched_at"),
@@ -300,6 +303,8 @@ def get_developer(dev_id: int) -> dict | None:
         from .sources.appads import domain_of
         dom = domain_of(d["website"])
     d["app_ads_txt"] = db.q1("SELECT domain, fetched_at, http_status, jsonb_array_length(lines) AS line_count, variables, error FROM app_ads_txt WHERE domain=%s", (dom,)) if dom else None
+    d["google_ads"] = google_of([dev_id]).get(dev_id, [])
+    d["google_day"] = (google_about() or {}).get("day")
     return d
 
 
@@ -590,6 +595,98 @@ def get_ad(ad_id: int) -> dict | None:
     ad = db.q1("""SELECT c.*, ap.title AS app_title, ap.platform AS app_platform, ap.store_id AS app_store_id, ap.icon_url AS app_icon
                   FROM ad_creatives c LEFT JOIN apps ap ON ap.id=c.app_id WHERE c.id=%s""", (ad_id,))
     return with_media_status(ad) if ad else None
+
+
+# ---------------------------------------------------------------------------------- ads on Google
+# Companies with ads about games on Google (job google_ads). Google does not say which game an ad is for.
+GOOGLE_COLS = """g.id, g.name, g.legal_name, g.country, g.day, g.ads, g.running, g.month, g.new, g.new_before, g.views_min, g.views_max,
+  g.play_views, g.first_day, g.last_day, g.formats, g.countries"""
+GOOGLE_SORTS = {
+    "running": "g.running DESC, g.views_min DESC, g.id",
+    "new": "g.new DESC, g.running DESC, g.id",
+    "growth": "g.new - g.new_before DESC, g.new DESC, g.id",
+    "play": "g.play_views DESC, g.running DESC, g.id",
+    "started": "g.first_day DESC, g.running DESC, g.id",
+}
+GOOGLE_GAMES = 4  # games shown per company
+# The studio accounts and the biggest games of each company; the iOS and the Android version of a game count as one.
+GOOGLE_LINKS = f"""
+    SELECT g.id AS advertiser_id, st.studios, gm.games FROM google_advertisers g
+    LEFT JOIN LATERAL (SELECT array_agg(d.id ORDER BY d.game_count DESC, d.id) AS studios FROM google_advertiser_studios s
+                       JOIN developers d ON d.id = s.developer_id WHERE s.advertiser_id = g.id) st ON true
+    LEFT JOIN LATERAL (SELECT array_agg(id ORDER BY rating_count DESC NULLS LAST, id) AS games FROM (
+                         SELECT id, rating_count FROM (
+                           SELECT DISTINCT ON (least(a.id, coalesce(a.counterpart_id, a.id))) a.id, a.rating_count
+                           FROM google_advertiser_studios s JOIN apps a ON a.developer_id = s.developer_id
+                           WHERE s.advertiser_id = g.id AND a.is_game AND a.status = 'active'
+                           ORDER BY least(a.id, coalesce(a.counterpart_id, a.id)), a.rating_count DESC NULLS LAST) one
+                         ORDER BY rating_count DESC NULLS LAST, id LIMIT {GOOGLE_GAMES}) top) gm ON true"""
+
+
+def google_about() -> dict | None:
+    """The read of Google's files that the numbers come from: `day` of the data, ads and advertisers in it."""
+    return db.val("SELECT value FROM kv WHERE key = 'google_ads'")
+
+
+def _google_links(rows: list[dict]) -> list[dict]:
+    links = {r["advertiser_id"]: r for r in db.q(f"{GOOGLE_LINKS} WHERE g.id = ANY(%s)", ([r["id"] for r in rows],))}
+    studios = {d["id"]: d for d in db.q("SELECT id, name, platform, game_count FROM developers WHERE id = ANY(%s)",
+                                        ([i for x in links.values() for i in x["studios"] or []],))}
+    games = {a["id"]: a for a in db.q("SELECT id, title, platform, icon_url FROM apps WHERE id = ANY(%s)",
+                                      ([i for x in links.values() for i in x["games"] or []],))}
+    for r in rows:
+        x = links[r["id"]]
+        r["studios"], r["games"] = [studios[i] for i in x["studios"] or []], [games[i] for i in x["games"] or []]
+    return rows
+
+
+def google_companies(p: dict, limit: int = 50, offset: int = 0) -> dict:
+    """Companies whose ads about games Google showed in the last 30 days. q also finds the names of their studios and games."""
+    w, a = ["g.month > 0"], []
+    if q := (p.get("q") or "").strip():
+        w.append("""(g.name ILIKE %s OR g.legal_name ILIKE %s OR g.id IN (
+                       SELECT s.advertiser_id FROM google_advertiser_studios s JOIN developers d ON d.id = s.developer_id
+                       LEFT JOIN apps ap ON ap.developer_id = d.id AND ap.is_game WHERE d.name ILIKE %s OR ap.title ILIKE %s))""")
+        a += [f"%{q}%"] * 4
+    if p.get("country"):
+        w.append("g.countries ? %s")
+        a.append(p["country"].upper())
+    if p.get("days"):
+        w.append("g.first_day > g.day - %s::int")
+        a.append(int(p["days"]))
+    if p.get("linked") in (True, "true", "1"):
+        w.append("EXISTS (SELECT 1 FROM google_advertiser_studios s WHERE s.advertiser_id = g.id)")
+    where = " AND ".join(w)
+    items = db.q(f"""SELECT {GOOGLE_COLS} FROM google_advertisers g WHERE {where}
+                     ORDER BY {GOOGLE_SORTS.get(p.get("sort") or "running", GOOGLE_SORTS["running"])} LIMIT %s OFFSET %s""",
+                 [*a, min(int(limit), 200), int(offset)])
+    return {"total": db.val(f"SELECT count(*) FROM google_advertisers g WHERE {where}", a), "items": _google_links(items),
+            "about": google_about()}
+
+
+def google_company(company_id: str) -> dict | None:
+    """One company with everything kept of it: also its months, places, accounts at Google and its top ads."""
+    g = db.q1("SELECT * FROM google_advertisers WHERE id = %s", (company_id,))
+    return _google_links([g])[0] if g else None
+
+
+def google_of(developer_ids: list[int] | None = None) -> dict[int, list[dict]]:
+    """Companies with ads on Google per studio (None = all): first the studio's own, then those of its publisher's own
+    accounts, with the publisher's name in `via`."""
+    out: dict[int, dict[str, dict]] = defaultdict(dict)
+    for r in db.q("""
+            SELECT s.developer_id AS studio, g.id, g.name, g.running, g.ads, NULL AS via
+            FROM google_advertiser_studios s JOIN google_advertisers g ON g.id = s.advertiser_id
+            WHERE %(ids)s::bigint[] IS NULL OR s.developer_id = ANY(%(ids)s)
+            UNION ALL
+            SELECT DISTINCT d.id, g.id, g.name, g.running, g.ads, p.name
+            FROM developers d JOIN publishers p ON p.id = d.publisher_id
+            JOIN publisher_evidence e ON e.publisher_id = p.id AND e.kind = 'account_name'
+            JOIN google_advertiser_studios s ON s.developer_id = e.developer_id JOIN google_advertisers g ON g.id = s.advertiser_id
+            WHERE %(ids)s::bigint[] IS NULL OR d.id = ANY(%(ids)s)
+            ORDER BY via NULLS FIRST, running DESC, id""", {"ids": developer_ids}):
+        out[r.pop("studio")].setdefault(r["id"], r)
+    return {i: list(x.values()) for i, x in out.items()}
 
 
 def xray_reports(p: dict, limit: int = 50, offset: int = 0) -> dict:

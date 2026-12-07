@@ -39,6 +39,10 @@ def main(argv: list[str] | None = None) -> int:
     c.add_argument("--plan", action="store_true", help="only print which jobs are due")
     e = sub.add_parser("export-static", help="write the read-only website data (JSON) into a folder")
     e.add_argument("out")
+    g = sub.add_parser("google-ads", help="read Google's Ads Transparency Center files (hundreds of GB, streamed) into a small file")
+    g.add_argument("out")
+    g.add_argument("--workers", type=int, default=8)
+    g.add_argument("--files", type=int, help="only the first N files, for a test")
     args = ap.parse_args(argv)
 
     if args.cmd == "init":
@@ -109,6 +113,13 @@ def main(argv: list[str] | None = None) -> int:
         from . import setup, static_export
         setup.init(quiet=True)
         print(json.dumps(static_export.export(args.out), indent=2, default=str))
+    elif args.cmd == "google-ads":
+        import logging
+
+        from .sources import google_ads
+        logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
+        logging.getLogger("httpx").setLevel(logging.WARNING)
+        print(json.dumps(google_ads.scan(args.out, args.workers, args.files), indent=2))
     return 0
 
 

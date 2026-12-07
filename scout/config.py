@@ -133,6 +133,8 @@ META_ACCESS_TOKEN = _env("SCOUT_META_ACCESS_TOKEN")
 META_API_VERSION = _env("SCOUT_META_API_VERSION", "v23.0")
 META_AD_COUNTRIES = _list("SCOUT_META_AD_COUNTRIES", ["de", "fr", "gb"])
 EXODUS_TOKEN = _env("SCOUT_EXODUS_TOKEN")
+# What the weekly read of Google's ad files left (workflow google-ads); cloud runs download it. Empty: no such file here.
+GOOGLE_ADS_FILE = _env("SCOUT_GOOGLE_ADS_FILE")
 ADSCOPE_DATABASE_URL = _env("SCOUT_ADSCOPE_DATABASE_URL", "postgresql:///adscope")
 
 # --------------------------------------------------------------------------- X-Ray (Aqua extractor)
