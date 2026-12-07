@@ -21,6 +21,7 @@ const appDetail = () => import("./pages/AppDetail");
 const studios = () => import("./pages/Studios");
 const market = () => import("./pages/Market");
 const adsXray = () => import("./pages/AdsXray");
+const googleAds = () => import("./pages/GoogleAds");
 const ai = () => import("./pages/AI");
 const workspace = () => import("./pages/Workspace");
 const admin = () => import("./pages/Admin");
@@ -45,6 +46,8 @@ const Opportunities = page(market, "Opportunities");
 const Tags = page(market, "Tags");
 const Steam = page(market, "Steam");
 const Ads = page(adsXray, "Ads");
+const GoogleCompanies = page(googleAds, "GoogleCompanies");
+const GoogleCompany = page(googleAds, "GoogleCompany");
 const XRay = page(adsXray, "XRay");
 const XRayDetail = page(adsXray, "XRayDetail");
 const Playground = page(ai, "Playground");
@@ -104,6 +107,8 @@ function App() {
         <Route path="/tags" element={<Tags />} />
         <Route path="/steam" element={<Steam />} />
         <Route path="/ads" element={<Ads />} />
+        <Route path="/ads/google" element={<GoogleCompanies />} />
+        <Route path="/ads/google/:id" element={<GoogleCompany />} />
         <Route path="/xray" element={<XRay />} />
         <Route path="/xray/:id" element={<XRayDetail />} />
         <Route path="/ai" element={STATIC ? <FullAppOnly title="AI Playground" /> : <Playground />} />

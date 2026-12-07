@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { api } from "../api";
 import { STATIC } from "../brand";
-import { Badge, Button, Card, ErrorBox, Input, KV, Notice, Page, Select, Spinner, Tabs, ago, fmtDateTime, fmtInt, useApi } from "../components/ui";
+import { Badge, Button, Card, ErrorBox, Input, KV, Notice, Page, Select, Spinner, Tabs, ago, fmtDate, fmtDateTime, fmtInt, useApi } from "../components/ui";
 
 // ------------------------------------------------------------------------ data health
 function schedule(s: any): string {
@@ -85,7 +85,7 @@ export function Health({ user }: { user: any }) {
         </Card>
       </div>
       <Card title="Integrations">
-        <KV rows={[["Snapchat Ads Gallery", "on, needs no key"], ["Meta Ad Library token", h.integrations.meta_ad_library ? "set" : "not set (Meta ads off)"], ["Exodus token", h.integrations.exodus ? "set" : "not set (optional)"], ["Steam Web API key", h.integrations.steam_catalog_key ? "set" : "not set (weekly full Steam catalogue off)"], ["AI provider", h.integrations.ai_provider], ["Aqua extractor (X-Ray)", h.integrations.extractor ? "installed" : "missing"]]} />
+        <KV rows={[["Snapchat Ads Gallery", "on, needs no key"], ["Google's ad files", h.integrations.google_ads ? `on, data of ${fmtDate(h.integrations.google_ads)}, read once a week` : "not read yet (the cloud version reads them once a week)"], ["Meta Ad Library token", h.integrations.meta_ad_library ? "set" : "not set (Meta ads off)"], ["Exodus token", h.integrations.exodus ? "set" : "not set (optional)"], ["Steam Web API key", h.integrations.steam_catalog_key ? "set" : "not set (weekly full Steam catalogue off)"], ["AI provider", h.integrations.ai_provider], ["Aqua extractor (X-Ray)", h.integrations.extractor ? "installed" : "missing"]]} />
       </Card>
     </Page>
   );

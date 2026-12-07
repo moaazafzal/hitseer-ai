@@ -249,6 +249,33 @@ def search_ads(query: str = "", app: str = "", network: str = "", source: str = 
 
 
 @mcp.tool(annotations=RO, structured_output=False)
+def google_advertisers(query: str = "", country: str = "", sort: str = "running", started_days: int = 0, linked_only: bool = False,
+                       limit: int = 30, offset: int = 0) -> str:
+    """Companies that advertise games on Google (Play, YouTube, Search, other apps), from Google's public files of every ad
+    shown in the EEA and Turkey in the last 12 months (`about.day`, read once a week). Google names the company, not the
+    advertised game, so never say that an ad belongs to one game. Per company: `running` ads (shown in the last 7 days), `new`
+    (first shown in the last 30 days) and `new_before` (the 30 days before), times shown until 90 days before `about.day`
+    (`views_min`, `views_max`; null = no upper end, 0 = not published yet), `play_views` (at least, in Google Play), running
+    ads by format, countries, our `studios` and their biggest `games`. query: company, studio or game. country: ISO2 where ads run. sort: running | new | growth | play | started (newest
+    advertisers). started_days: the company's first ad is at most so many days old. Details: google_advertiser."""
+    return _out(queries.google_companies(_filters(q=query, country=country, sort=sort, days=started_days or None, linked=linked_only or None),
+                                         min(limit, 100), offset))
+
+
+@mcp.tool(annotations=RO, structured_output=False)
+def google_advertiser(company_id: str) -> str:
+    """One company of google_advertisers (id "AR..."): ads started per month, running ads per country, where they were shown,
+    its accounts at Google and its most shown and newest ads (`top`: format, first and last day, countries, times shown,
+    which Google publishes from the 90th day of an ad on).
+    An ad has no text or picture in Google's files; people can see it at
+    https://adstransparency.google.com/advertiser/{by or company id}/creative/{ad id}?region=anywhere."""
+    g = queries.google_company(company_id.strip())
+    if not g:
+        raise ValueError(f"company {company_id} not found; get ids from google_advertisers")
+    return _out(g)
+
+
+@mcp.tool(annotations=RO, structured_output=False)
 def get_ad(ad_id: int) -> str:
     """One ad creative with media links, dates, the linked app and its details: the advertiser's own ad names (they often
     name concept, length and campaign goal), headlines, call to action, views per country and per check."""
@@ -417,7 +444,7 @@ def data_coverage() -> str:
             "google_play_top_charts": "no permitted source (Play blocks the chart API in robots.txt); use install_movers",
             "ios_downloads_revenue": "Apple publishes none; never estimate them as facts",
             "tiktok_ads": "TikTok's Commercial Content API needs an application that TikTok approves",
-            "google_ads": "the public BigQuery dataset of the Ads Transparency Center needs a Google Cloud login",
+            "google_ad_pictures": "Google's public files have no ad text, picture or app name; google_advertisers has the rest",
             "meta_ads": "the official Ad Library API needs a free token with confirmed identity (SCOUT_META_ACCESS_TOKEN)",
             "applovin_mintegral_unity_ironsource_ads": "no public creative library",
         },
@@ -425,8 +452,8 @@ def data_coverage() -> str:
 
 
 SQL_TABLES = ("apps, developers, publishers, app_snapshots, app_versions, app_events, chart_runs, reviews, tags, "
-              "app_tag_sources, publisher_evidence, app_ads_txt, xray_reports, xray_sdks, ad_creatives, ad_searches, ideas, "
-              "radar_days, opportunities, job_runs, source_health, discovery_queue")
+              "app_tag_sources, publisher_evidence, app_ads_txt, xray_reports, xray_sdks, ad_creatives, ad_searches, "
+              "google_advertisers, google_advertiser_studios, ideas, radar_days, opportunities, job_runs, source_health, discovery_queue")
 
 
 @mcp.tool(annotations=RO, structured_output=False)
@@ -437,8 +464,9 @@ def run_sql(sql: str, max_rows: int = 200) -> str:
     developers, publishers, app_snapshots (app_id, day, installs_exact, rating_count, metrics jsonb), app_events
     (app_id, kind, occurred_at, old jsonb, new jsonb), chart_runs (platform, country, chart, category, captured_at,
     app_ids bigint[] in rank order), reviews, publisher_evidence, xray_reports, xray_sdks, ad_creatives (app_id, source,
-    first_seen, status, impressions, impressions_gain, gain_since, ads, countries text[]), ad_searches, ideas, radar_days,
-    opportunities, app_tag_sources, app_ads_txt, app_versions."""
+    first_seen, status, impressions, impressions_gain, gain_since, ads, countries text[]), ad_searches, google_advertisers
+    (name, country, running, new, new_before, views_min, play_views, months jsonb), google_advertiser_studios (advertiser_id,
+    developer_id), ideas, radar_days, opportunities, app_tag_sources, app_ads_txt, app_versions."""
     import psycopg
     from psycopg.rows import dict_row
 

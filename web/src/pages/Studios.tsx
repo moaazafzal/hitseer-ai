@@ -3,6 +3,7 @@ import { Link, useParams } from "react-router-dom";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { api } from "../api";
 import { STATIC } from "../brand";
+import { GoogleAds } from "../components/GoogleAds";
 import { AddToList, AppTable, AppTitle, Badge, Button, Card, Empty, ErrorBox, ExportLinks, Input, KV, Notice, Page, Pager, PlatformBadge, Select, Spinner, Tag, fmtDate, fmtInt, useApi } from "../components/ui";
 import { FilterBar, useFilters } from "./Search";
 
@@ -113,6 +114,7 @@ export function StudioDetail() {
           ))}
         </Card>
       </div>
+      {d.platform !== "steam" && <GoogleAds key={d.id} companies={d.google_ads || []} day={d.google_day} studio={d.name} />}
       <Card title={`Apps (${d.apps.length})`}><AppTable items={d.apps} cols={["genre", "tags", "released", "updated", "ratings", "installs", "best_rank"]} /></Card>
     </Page>
   );

@@ -5,6 +5,7 @@ import { api } from "../api";
 import { STATIC } from "../brand";
 import { AdGrid, OtherLibraries } from "../components/Ads";
 import { Chart } from "../components/Chart";
+import { GoogleAds } from "../components/GoogleAds";
 import { PreviewVideo } from "../components/Video";
 import { AddToList, AppTable, Badge, Button, Card, Empty, ErrorBox, Icon, Input, KV, Markdown, Notice, Page, Pager, PlatformBadge, Select, Spinner, Tabs, ago, fmtCompact, fmtDate, fmtDateTime, fmtInt, tagLabel, useApi } from "../components/ui";
 
@@ -185,6 +186,7 @@ function GameAds({ a }: { a: any }) {
   const limit = 24;
   const q = useApi<any>(a.ads_count ? `/api/ads?app_id=${a.id}&sort=${sort}&limit=${limit}&offset=${offset}` : null);
   const mobile = a.platform !== "steam";
+  const dev = a.developer_info;
   return (
     <div className="space-y-4">
       {a.ads_count > 0 && (
@@ -204,10 +206,11 @@ function GameAds({ a }: { a: any }) {
           )}
         </Card>
       )}
-      {mobile && !a.ads_views && <Card><NoSnapchatAds check={a.ad_check} /></Card>}
-      <Card title={a.ads_count > 0 ? "Other ad libraries" : "Look on the other networks"}>
-        <div className="text-[13px] text-ink-2 mb-1">HitSeer may not read these libraries by program, but you can look: each button opens one in a new tab, with the search filled in where the library allows it.</div>
-        <OtherLibraries title={a.title} studio={a.ad_check?.names?.[0] || a.developer_info?.name} />
+      {mobile && !a.ads_views && <Card title="Snapchat"><NoSnapchatAds check={a.ad_check} /></Card>}
+      {mobile && dev && <GoogleAds companies={a.google_ads || []} day={a.google_day} studio={dev.name} />}
+      <Card title="Look on the other networks">
+        <div className="text-[13px] text-ink-2 mb-1">Each button opens an ad library in a new tab, with the search filled in where the library allows it.</div>
+        <OtherLibraries title={a.title} studio={a.ad_check?.names?.[0] || dev?.name} google={!a.google_ads?.length} />
       </Card>
     </div>
   );
@@ -248,7 +251,7 @@ export function AppDetail() {
         <Card><div className="pt-3 text-[12px] text-ink-2">Last update</div><div className="text-[17px] sm:text-[20px] font-semibold whitespace-nowrap">{fmtDate(a.store_updated_at)}</div><div className="text-[12px] text-ink-2">v{a.version || "?"}</div></Card>
         <Card><div className="pt-3 text-[12px] text-ink-2">Monetisation</div><div className="text-[15px] font-semibold mt-1">{a.is_free === false ? `${a.price} ${a.currency}` : "Free"}{a.has_iap ? " · IAP" : ""}{a.has_ads ? " · Ads" : ""}</div><div className="text-[12px] text-ink-2">{a.iap_range || (a.has_iap === null ? "IAP unknown yet" : "")}</div></Card>
       </div>
-      <Tabs tabs={[["overview", "Overview"], ["history", "History"], ["timeline", "Timeline"], ["reviews", "Reviews"], ["similar", "Similar"], ["ads", a.ads_count ? `Ads (${a.ads_count})` : "Ads"], ["xray", "X-Ray"], ...(STATIC ? [] : [["art", "AI art brief"] as [string, string]])]} value={tab} onChange={setTab} />
+      <Tabs tabs={[["overview", "Overview"], ["history", "History"], ["timeline", "Timeline"], ["reviews", "Reviews"], ["similar", "Similar"], ["ads", a.ads_count ? `Ads (${a.ads_count})` : a.google_ads?.some((c: any) => c.running) ? "Ads (Google)" : "Ads"], ["xray", "X-Ray"], ...(STATIC ? [] : [["art", "AI art brief"] as [string, string]])]} value={tab} onChange={setTab} />
       {tab === "overview" && (
         <div className="grid lg:grid-cols-3 gap-4">
           <div className="lg:col-span-2 space-y-4">

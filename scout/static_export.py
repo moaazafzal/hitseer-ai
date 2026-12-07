@@ -19,6 +19,8 @@ Layout (under `out/`):
                               window compares with, as id lists (the browser computes ranks, deltas and movers)
   ads.json                    the Ad Library's list (columnar): per tracked game its most seen, fastest growing and new
                               creatives
+  google-ads.json             companies with ads on Google in the last 30 days (columnar), google/<the third and fourth digit
+                              of the company id>.json: {company id: everything about it}; their games are app ids
   installs/<days>.json, showcase.json, xray.json + xray/<id>.json, publishers.json + publisher/<slug>.json,
   overview.json, catalog.json, charts/options.json, radar/latest.json + radar/<day>.json, pulse/<days>.json,
   opportunities/<kind>.json, steam.json, ideas.json, health.json: the REST API's own answers, trimmed.
@@ -67,6 +69,8 @@ DEV_FIELDS = ["id", "platform", "store_dev_id", "name", "website", "email", "cou
 AD_FIELDS = [c.strip().removeprefix("c.") for c in queries.AD_COLS.split(",")] + ["media_expires_at", "media_expired"]
 AD_DETAILS = ("names", "headlines", "cta", "languages", "views", "story")  # parts of ad_creatives.raw shown for one ad
 EVENT_FIELDS = ["event_id", "kind", "occurred_at", "detected_at", "old", "new", "id"]
+GOOGLE_FIELDS = ["id", "name", "legal_name", "country", "ads", "running", "new", "new_before", "views_min", "views_max", "play_views",
+                 "first_day", "last_day", "formats", "countries", "studios", "games"]
 DEV_INFO = ("id", "name", "store_dev_id", "website", "email", "address", "country", "privacy_url", "publisher_id",
             "publisher_score", "starred", "watched", "app_count", "game_count")
 MARKER = ".hitseer-export"
@@ -209,6 +213,20 @@ def ad_library() -> dict:
     return {**_columnar(rows, AD_FIELDS), "per_game": LIBRARY_ADS, "new_days": LIBRARY_NEW_DAYS, "coverage": queries.ad_coverage()}
 
 
+def google_files(write: _Writer) -> int:
+    """queries.google_companies and google_company for every company with ads on Google."""
+    def ids(rows: list[dict]) -> list[dict]:
+        return [{**r, "games": [a["id"] for a in r["games"]]} for r in rows]
+
+    write("google-ads.json", _columnar(ids(queries.google_companies({}, None)["items"]), GOOGLE_FIELDS))
+    shards: dict[str, dict] = defaultdict(dict)
+    for g in ids(queries.google_all()):
+        shards[g["id"][4:6]][g["id"]] = g  # "AR", then 20 digits; the last ones take few values
+    for shard, companies in shards.items():
+        write(f"google/{shard}.json", companies)
+    return sum(map(len, shards.values()))
+
+
 def app_bundles(write: _Writer, index: list[dict]) -> int:
     """queries.get_app + history + ranks + timeline + reviews + ads for every app, written per range of APP_SHARD ids."""
     cols = [r["column_name"] for r in db.q("""SELECT column_name FROM information_schema.columns
@@ -227,6 +245,7 @@ def app_bundles(write: _Writer, index: list[dict]) -> int:
         raw = r.pop("raw") or {}
         ads[r["app_id"]].append({k: v for k, v in r.items() if v is not None} | {"raw": {k: raw[k] for k in AD_DETAILS if raw.get(k)}})
     ad_checks = queries.ad_checks()
+    google = queries.google_of()
     top = max(by_id, default=-1)
     written = 0
     for shard in range(top // APP_SHARD + 1):
@@ -270,6 +289,7 @@ def app_bundles(write: _Writer, index: list[dict]) -> int:
             both = [t for t in (ad_totals.get(aid), ad_totals.get(a.get("counterpart_id"))) if t]  # iOS and Android version
             a["ads_count"], a["ads_views"] = sum(t["n"] for t in both), sum(t["views"] or 0 for t in both) or None
             a["ad_check"] = ad_checks.get(a.get("developer_id")) if a["platform"] != "steam" else None
+            a["google_ads"] = google.get(a.get("developer_id"), [])  # the browser adds google_day from meta.json
             a["lists"] = []
             a["provenance"] = _provenance(a)
             bundle[str(aid)] = {
@@ -313,6 +333,7 @@ def dev_bundles(write: _Writer) -> int:
                 transfers[dev_id].append(t)
     ads_txt = {r["domain"]: r for r in db.q("""SELECT domain, fetched_at, http_status, jsonb_array_length(lines) AS line_count,
                                                       variables, error FROM app_ads_txt""")}
+    google = queries.google_of()
     shards: dict[int, dict] = defaultdict(dict)
     for d in devs:
         extra = d.pop("extra", None) or {}
@@ -323,6 +344,7 @@ def dev_bundles(write: _Writer) -> int:
         d["transfers"] = transfers.get(d["id"], [])
         dom = domain_of(d["website"]) if d.get("website") else None
         d["app_ads_txt"] = ads_txt.get(dom) if dom else None
+        d["google_ads"] = google.get(d["id"], [])
         shards[d["id"] // DEV_SHARD][str(d["id"])] = d
     for shard, bundle in shards.items():
         write(f"dev/{shard}.json", bundle)
@@ -511,6 +533,7 @@ def export(out: str | Path) -> dict:
     n_apps = step("app bundles", lambda: app_bundles(write, index))
     write("devs.json", _columnar(step("devs.json", dev_index), DEV_FIELDS))
     n_devs = step("studio bundles", lambda: dev_bundles(write))
+    n_google = step("google ads", lambda: google_files(write))
     n_charts = step("charts", lambda: chart_files(write))
     step("installs", lambda: install_files(write))
     write("events.json", _columnar(step("events", events), EVENT_FIELDS))
@@ -520,6 +543,7 @@ def export(out: str | Path) -> dict:
         "generated_at": datetime.now(timezone.utc),
         "last_collection": db.val("SELECT max(finished_at) FROM job_runs WHERE status IN ('ok', 'partial')"),
         "brand": config.BRAND, "apps": len(index), "app_bundles": n_apps, "studios": n_devs, "charts": n_charts,
+        "google_companies": n_google, "google_ads": queries.google_about(),
         "app_shard": APP_SHARD, "dev_shard": DEV_SHARD, "history_days": HISTORY_DAYS, "rank_days": RANK_DAYS,
         "event_days": EVENT_DAYS, "showcase_size": SHOWCASE_SIZE,
     }

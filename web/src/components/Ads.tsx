@@ -2,8 +2,8 @@
 // the Ads tab of a game. Media stays on the ad networks' servers; videos load when their card comes into view and
 // start muted.
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Link } from "react-router-dom";
-import { Badge, Button, Icon, KV, Notice, Spinner, fmtCompact, fmtDate, fmtInt, useApi } from "./ui";
+import { Link, useNavigate } from "react-router-dom";
+import { Badge, Button, Icon, KV, Notice, Spinner, Tabs, fmtCompact, fmtDate, fmtInt, useApi } from "./ui";
 
 export const NETWORK: Record<string, string> = { snapchat: "Snapchat", meta: "Meta", tiktok: "TikTok", google: "Google" };
 const LIBRARY: Record<string, string> = { snapchat: "Snapchat's Ads Gallery", meta: "Meta Ad Library", tiktok: "TikTok Ad Library", google: "Google Ads Transparency" };
@@ -14,6 +14,12 @@ const isVideo = (c: any) => c.format === "video" || c.format === "lens" || /\.(m
 const regions = new Intl.DisplayNames(["en"], { type: "region" });
 export function countryName(code: string): string {
   try { return regions.of(code) || code; } catch { return code; }
+}
+
+/** The two sides of the Ad Library. */
+export function LibraryTabs({ value }: { value: "/ads" | "/ads/google" }) {
+  const nav = useNavigate();
+  return <Tabs tabs={[["/ads", "Snapchat: videos"], ["/ads/google", "Google: companies"]]} value={value} onChange={(v) => nav(v)} />;
 }
 
 /** "+1.2M in 3 days": views added between two checks, the only sign that an ad is still being shown. */
@@ -93,19 +99,20 @@ export function AdGrid({ items, showGame = true }: { items: any[]; showGame?: bo
   );
 }
 
-function ViewsByCountry({ views }: { views: Record<string, number> }) {
-  const all = Object.entries(views).sort((a, b) => b[1] - a[1]);
-  const top = all.slice(0, 8);
+/** Named amounts as bars, the largest `max` of them. */
+export function Bars({ values, label = (k) => k, max = 8, more = "more" }: { values: Record<string, number>; label?: (key: string) => string; max?: number; more?: string }) {
+  const all = Object.entries(values).sort((a, b) => b[1] - a[1]);
+  const top = all.slice(0, max);
   return (
     <div className="space-y-1">
-      {top.map(([code, n]) => (
-        <div key={code} className="grid grid-cols-[7rem_1fr_3.5rem] items-center gap-2 text-[12px]">
-          <span className="truncate">{countryName(code)}</span>
+      {top.map(([key, n]) => (
+        <div key={key} className="grid grid-cols-[7rem_1fr_3.5rem] items-center gap-2 text-[12px]">
+          <span className="truncate">{label(key)}</span>
           <span className="h-2 rounded-r bg-accent" style={{ width: `${Math.max(1, (n / top[0][1]) * 100)}%` }} />
           <span className="text-right tabular text-ink-2">{fmtCompact(n)}</span>
         </div>
       ))}
-      {all.length > top.length && <div className="text-[12px] text-ink-2">and {all.length - top.length} more countries</div>}
+      {all.length > top.length && <div className="text-[12px] text-ink-2">and {all.length - top.length} more {more}</div>}
     </div>
   );
 }
@@ -171,7 +178,7 @@ export function AdWindow({ id, known, onClose }: { id: number; known?: any; onCl
               ["Landing page", https(c.landing_url) && <a className="link break-all" href={c.landing_url} target="_blank" rel="noreferrer noopener">{c.landing_url}</a>],
             ]} />
             {q.isLoading && <Spinner />}
-            {d.views && Object.keys(d.views).length > 0 && <div><div className="text-[12px] text-ink-2 mb-1.5">Views by country</div><ViewsByCountry views={d.views} /></div>}
+            {d.views && Object.keys(d.views).length > 0 && <div><div className="text-[12px] text-ink-2 mb-1.5">Views by country</div><Bars values={d.views} label={countryName} more="countries" /></div>}
             {d.names?.length > 0 && (
               <div>
                 <div className="text-[12px] text-ink-2 mb-1">The advertiser's own name for the ad (often tells concept, length, target)</div>
@@ -206,8 +213,9 @@ function LibraryRow({ name, where, note, href, copy, action }: { name: string; w
   );
 }
 
-/** One-click searches in the libraries that HitSeer may not read by program. */
-export function OtherLibraries({ title, studio }: { title: string; studio?: string | null }) {
+/** One-click searches in the libraries that HitSeer may not read by program, and in Google's (`google`) for a company that
+    HitSeer did not find there under the studio's name. */
+export function OtherLibraries({ title, studio, google = true }: { title: string; studio?: string | null; google?: boolean }) {
   const game = shortTitle(title);
   const q = encodeURIComponent;
   return (
@@ -216,8 +224,8 @@ export function OtherLibraries({ title, studio }: { title: string; studio?: stri
         href={`https://www.facebook.com/ads/library/?active_status=active&ad_type=all&country=ALL&media_type=all&search_type=keyword_exact_phrase&q=${q(`"${game}"`)}`} action="Search Meta" />
       <LibraryRow name="TikTok" where="ads shown in Europe" note={<>Searches the advertiser “{studio || game}”. TikTok may ask a small puzzle first.</>}
         href={`https://library.tiktok.com/ads?region=all&adv_name=${q(studio || game)}&sort_type=last_shown_date,desc`} action="Search TikTok" />
-      <LibraryRow name="Google" where="YouTube, Play, Search, AdMob" note="Copies the studio's name; paste it into the search there." copy={studio || game}
-        href="https://adstransparency.google.com/?region=anywhere" action="Copy name, open Google" />
+      {google && <LibraryRow name="Google" where="YouTube, Play, Search, AdMob" note="Copies the studio's name; paste it into the search there." copy={studio || game}
+        href="https://adstransparency.google.com/?region=anywhere" action="Copy name, open Google" />}
       <LibraryRow name="Apple" where="App Store search ads in the EU" note="Copies the game's name; paste it into the search there." copy={title}
         href="https://adrepository.apple.com/" action="Copy name, open Apple" />
       <div className="pt-2.5 text-[12px] text-ink-2"><Badge>No library</Badge> AppLovin, Unity, Mintegral, ironSource and Moloco publish none, so ads inside other games cannot be looked up anywhere for free.</div>

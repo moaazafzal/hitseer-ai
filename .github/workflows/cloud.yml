@@ -89,6 +89,16 @@ jobs:
           SCOUT_DB_KEY: ${{ secrets.DB_KEY }} # only the steps that read or write the dump get the key
         run: deploy/cloud/db.sh restore
 
+      - name: Fetch the weekly read of Google's ads
+        # Without it the job google_ads is skipped, and the database keeps the ads of the last read.
+        if: ${{ !inputs.publish_only }}
+        continue-on-error: true
+        env:
+          SCOUT_DB_KEY: ${{ secrets.DB_KEY }}
+        run: |
+          deploy/cloud/db.sh fetch-google "$RUNNER_TEMP/google-ads.jsonl.gz"
+          echo "SCOUT_GOOGLE_ADS_FILE=$RUNNER_TEMP/google-ads.jsonl.gz" >> "$GITHUB_ENV"
+
       - uses: actions/setup-python@v5
         with:
           python-version: "3.14"
@@ -154,9 +164,23 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
+      contents: read
       actions: write
     steps:
       - name: Start the timer for the next update
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh workflow run next.yml --repo "$GITHUB_REPOSITORY"
+
+      - name: Read Google's ads again once a week
+        # google-ads.yml takes about half an hour. After a failed read it starts again the next day.
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          hours='(now - fromdateiso8601) / 3600 | floor'
+          read=$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/db" --jq \
+            "[.assets[] | select(.name == \"google-ads.jsonl.gz.enc\") | .updated_at | $hours][0] // 9999") || exit 0
+          started=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/google-ads.yml/runs?per_page=1" --jq \
+            "[.workflow_runs[] | .created_at | $hours][0] // 9999") || exit 0
+          echo "Last read $read hours ago, last start $started hours ago."
+          if [ "$read" -ge 167 ] && [ "$started" -ge 23 ]; then gh workflow run google-ads.yml --repo "$GITHUB_REPOSITORY"; fi

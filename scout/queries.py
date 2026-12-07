@@ -599,8 +599,8 @@ def get_ad(ad_id: int) -> dict | None:
 
 # ---------------------------------------------------------------------------------- ads on Google
 # Companies with ads about games on Google (job google_ads). Google does not say which game an ad is for.
-GOOGLE_COLS = """g.id, g.name, g.legal_name, g.country, g.day, g.ads, g.running, g.month, g.new, g.new_before, g.views_min, g.views_max,
-  g.play_views, g.first_day, g.last_day, g.formats, g.countries"""
+GOOGLE_COLS = """g.id, g.name, g.legal_name, g.country, g.ads, g.running, g.new, g.new_before, g.views_min, g.views_max, g.play_views,
+  g.first_day, g.last_day, g.formats, ARRAY(SELECT key FROM jsonb_each_text(g.countries) ORDER BY value::int DESC, key) AS countries"""
 GOOGLE_SORTS = {
     "running": "g.running DESC, g.views_min DESC, g.id",
     "new": "g.new DESC, g.running DESC, g.id",
@@ -629,6 +629,7 @@ def google_about() -> dict | None:
 
 
 def _google_links(rows: list[dict]) -> list[dict]:
+    """Adds `studios` (our studio accounts of the company) and `games` (its biggest ones) to rows of google_advertisers."""
     links = {r["advertiser_id"]: r for r in db.q(f"{GOOGLE_LINKS} WHERE g.id = ANY(%s)", ([r["id"] for r in rows],))}
     studios = {d["id"]: d for d in db.q("SELECT id, name, platform, game_count FROM developers WHERE id = ANY(%s)",
                                         ([i for x in links.values() for i in x["studios"] or []],))}
@@ -640,8 +641,9 @@ def _google_links(rows: list[dict]) -> list[dict]:
     return rows
 
 
-def google_companies(p: dict, limit: int = 50, offset: int = 0) -> dict:
-    """Companies whose ads about games Google showed in the last 30 days. q also finds the names of their studios and games."""
+def google_companies(p: dict, limit: int | None = 50, offset: int = 0) -> dict:
+    """Companies whose ads about games Google showed in the last 30 days (limit None = all of them). q also finds the names
+    of their studios and games. `countries` are the codes of the countries where ads run, most ads first."""
     w, a = ["g.month > 0"], []
     if q := (p.get("q") or "").strip():
         w.append("""(g.name ILIKE %s OR g.legal_name ILIKE %s OR g.id IN (
@@ -659,15 +661,20 @@ def google_companies(p: dict, limit: int = 50, offset: int = 0) -> dict:
     where = " AND ".join(w)
     items = db.q(f"""SELECT {GOOGLE_COLS} FROM google_advertisers g WHERE {where}
                      ORDER BY {GOOGLE_SORTS.get(p.get("sort") or "running", GOOGLE_SORTS["running"])} LIMIT %s OFFSET %s""",
-                 [*a, min(int(limit), 200), int(offset)])
+                 [*a, None if limit is None else min(int(limit), 200), int(offset)])
     return {"total": db.val(f"SELECT count(*) FROM google_advertisers g WHERE {where}", a), "items": _google_links(items),
             "about": google_about()}
 
 
+def google_all(company_ids: list[str] | None = None) -> list[dict]:
+    """Companies (None = all) with everything kept of them: also their months, places, accounts at Google and top ads.
+    Here `countries` counts the running ads per country."""
+    return _google_links(db.q("SELECT * FROM google_advertisers WHERE %(ids)s::text[] IS NULL OR id = ANY(%(ids)s) ORDER BY id",
+                              {"ids": company_ids}))
+
+
 def google_company(company_id: str) -> dict | None:
-    """One company with everything kept of it: also its months, places, accounts at Google and its top ads."""
-    g = db.q1("SELECT * FROM google_advertisers WHERE id = %s", (company_id,))
-    return _google_links([g])[0] if g else None
+    return next(iter(google_all([company_id])), None)
 
 
 def google_of(developer_ids: list[int] | None = None) -> dict[int, list[dict]]:
@@ -780,7 +787,7 @@ def admin_health() -> dict:
         "integrations": {
             "meta_ad_library": bool(config.META_ACCESS_TOKEN), "exodus": bool(config.EXODUS_TOKEN),
             "steam_catalog_key": bool(config.STEAM_API_KEY), "ai_provider": config.AI_PROVIDER,
-            "extractor": (config.EXTRACTOR_DIR / "extract.sh").exists(),
+            "extractor": (config.EXTRACTOR_DIR / "extract.sh").exists(), "google_ads": (google_about() or {}).get("day"),
         },
     }
 

@@ -3,9 +3,10 @@
 Because of the EU Digital Services Act, Google publishes every ad it showed in the EEA and Turkey in the last 12 months,
 as files for free download without a login (storage.googleapis.com/ads-transparency-center/api-data/README.txt). On
 2026-12-07 these were 164 million ads in 2,500 files, 426 GB, written the same day. An ad has its advertiser, format,
-topic and, per country, its first and last day and how often it was shown, as a range. It has no text, picture or video
-and does not name the advertised app: for that a person opens the ad's page at Google. So the ads belong to a studio,
-matched by company name, and never to one game.
+topic and, per country, its first and last day and how often it was shown: a range, counted until 90 days before the
+export, so an ad has no number in its first 90 days. It has no text, picture or video and does not name the advertised
+app: for that a person opens the ad's page at Google. So the ads belong to a studio, matched by company name, and never
+to one game.
 
 `scan()` reads all files once a week on a GitHub runner (.github/workflows/google-ads.yml). It streams them, stores
 nothing and writes one small file: the advertisers with ads about games, what they run and their most shown ads. The job
@@ -124,8 +125,10 @@ def export() -> tuple[datetime, list[dict]]:
 OPEN = 10 ** 15  # an upper end from here on means "or more": Google's last step is "10 million to 2^63 - 1"
 
 
-def _range(stats: dict) -> tuple[int, int]:
-    return int(stats.get("times_shown_lower_bound") or 0), min(OPEN, int(stats.get("times_shown_upper_bound") or 0))
+def _range(stats: dict) -> tuple[int, int] | None:
+    """How often an ad was shown. None: Google does not say yet."""
+    high = int(stats.get("times_shown_upper_bound") or 0)
+    return (int(stats.get("times_shown_lower_bound") or 0), min(OPEN, high)) if high else None
 
 
 def _ends(low: int, high: int) -> list[int | None]:
@@ -134,8 +137,8 @@ def _ends(low: int, high: int) -> list[int | None]:
 
 def best(ads: list[dict], week: str) -> list[dict]:
     """The TOP_ADS most shown ads, those that still run first, and the NEW_ADS newest."""
-    most = heapq.nlargest(TOP_ADS, ads, key=lambda a: (a["last"] >= week, a["views"][0], a["last"], a["id"]))
-    new = heapq.nlargest(NEW_ADS, ads, key=lambda a: (a["first"], a["views"][0], a["id"]))
+    most = heapq.nlargest(TOP_ADS, ads, key=lambda a: (a["last"] >= week, (a["views"] or [0])[0], a["last"], a["id"]))
+    new = heapq.nlargest(NEW_ADS, ads, key=lambda a: (a["first"], a["n"], a["id"]))
     return list({a["id"]: a for a in most + new}.values())
 
 
@@ -163,14 +166,15 @@ class Advertiser:
         first, last = intern(min(r["first_shown"] for r in regions)), intern(max(r["last_shown"] for r in regions))
         # "EEA" is Google's own sum of its countries; Turkey comes on top.
         whole = [r for r in regions if r["region_code"] in ("EEA", "TR")] or regions
-        ranges = [_range(r) for r in whole]
+        ranges = [r for r in map(_range, whole) if r]
         low, high = sum(r[0] for r in ranges), sum(r[1] for r in ranges)
         on: Counter = Counter()
         for r in whole:
             for s in (r.get("surface_serving_stats") or {}).get("surface_serving_stats") or []:
-                if n := _range(s)[0]:  # every ad has "0 to 1,000" for every place, also where it never ran
+                if n := (_range(s) or [0])[0]:  # every ad has "0 to 1,000" for every place, also where it never ran
                     on[intern(s["surface"].lower())] += n
-        places = sorted(((_range(r), intern(r["region_code"]), r["last_shown"]) for r in regions if r["region_code"] != "EEA"), reverse=True)
+        places = sorted(((_range(r) or (0, 0), intern(r["region_code"]), r["last_shown"]) for r in regions if r["region_code"] != "EEA"),
+                        reverse=True)
         runs = last >= days["week"]
         self.ads += 1
         self.formats[fmt] += 1
@@ -186,7 +190,7 @@ class Advertiser:
             self.running[fmt] += 1
             self.countries.update(code for _, code, until in places if until >= days["week"])
         self.first, self.last = min(self.first, first), max(self.last, last)
-        ad = {"id": row["creative_id"], "format": fmt, "first": first, "last": last, "views": _ends(low, high),
+        ad = {"id": row["creative_id"], "format": fmt, "first": first, "last": last, "views": _ends(low, high) if ranges else None,
               "countries": [code for _, code, _ in places[:6]], "n": len(places), **({"on": dict(on)} if on else {})}
         self._keep([ad], days)
 

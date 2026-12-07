@@ -335,12 +335,17 @@ async function searchDevs(p: Params, limit = 50) {
   return { total, items };
 }
 
+async function app(id: number) {
+  const b = await appBundle(id);
+  return { ...b.detail, google_day: (await meta()).google_ads?.day ?? null };
+}
+
 async function developer(id: number) {
   const m = await meta();
   const d = (await load(`dev/${Math.floor(id / m.dev_shard)}.json`).catch(() => ({})))[String(id)];
   if (!d) throw new ApiError(404, "developer not found");
   const { list: all } = await apps();
-  return { ...d, apps: all.filter((a) => a.developer_id === id).sort(by([(a) => day(a.released_at), "desc", "last"])) };
+  return { ...d, google_day: m.google_ads?.day ?? null, apps: all.filter((a) => a.developer_id === id).sort(by([(a) => day(a.released_at), "desc", "last"])) };
 }
 
 const NOT_MECHANICS = new Set(["puzzle", "hybrid_casual", "hyper_casual", "midcore"]);
@@ -457,6 +462,41 @@ async function oneAd(id: number) {
   return full || row;
 }
 
+// ------------------------------------------------------------------------------------------------ ads on Google
+// queries.google_companies and google_company. The files name a company's games by app id.
+const googleList = once(async () => rowsOf(await load<Columnar>("google-ads.json")));
+const GOOGLE_SORTS: Record<string, Key[]> = {
+  running: [[(c) => c.running, "desc"], [(c) => c.views_min, "desc"], [(c) => c.id, "asc"]],
+  new: [[(c) => c.new, "desc"], [(c) => c.running, "desc"], [(c) => c.id, "asc"]],
+  growth: [[(c) => c.new - c.new_before, "desc"], [(c) => c.new, "desc"], [(c) => c.id, "asc"]],
+  play: [[(c) => c.play_views, "desc"], [(c) => c.running, "desc"], [(c) => c.id, "asc"]],
+  started: [[(c) => c.first_day, "desc"], [(c) => c.running, "desc"], [(c) => c.id, "asc"]],
+};
+
+async function withGames(rows: Row[]): Promise<Row[]> {
+  const { byId } = await apps();
+  return rows.map((c) => ({ ...c, games: (c.games || []).map((id: number) => byId.get(id)).filter(Boolean) }));
+}
+
+async function googleCompanies(p: Params) {
+  const about = (await meta()).google_ads;
+  const ql = (p.q || "").trim().toLowerCase();
+  const { list: all } = await apps();
+  const named = new Set(ql ? all.filter((a) => a.is_game && lower(a.title).includes(ql)).map((a) => a.developer_id) : []);
+  const since = p.days && about ? new Date(Date.parse(about.day) - int(p.days, 30) * DAY).toISOString().slice(0, 10) : null;
+  const rows = (await googleList()).filter((c) =>
+    (!ql || [c.name, c.legal_name, ...c.studios.map((d: Row) => d.name)].some((v) => lower(v).includes(ql)) || c.studios.some((d: Row) => named.has(d.id)))
+    && (!p.country || c.countries.includes(p.country.toUpperCase())) && (!since || c.first_day > since) && (!yes(p.linked) || c.studios.length > 0));
+  const { total, items } = page(rows.sort(by(...(GOOGLE_SORTS[p.sort] || GOOGLE_SORTS.running))), p, 50, 200);
+  return { total, items: await withGames(items), about };
+}
+
+async function googleCompany(id: string) {
+  const c = (await load(`google/${id.slice(4, 6)}.json`).catch(() => ({})))[id];
+  if (!c) throw new ApiError(404, "company not found");
+  return (await withGames([c]))[0];
+}
+
 async function xrayList(p: Params) {
   const d = await load("xray.json");
   const sdks = list(p.sdk), ql = (p.q || "").trim().toLowerCase();
@@ -482,7 +522,7 @@ const ROUTES: [RegExp, Handler][] = [
   [/^\/api\/search$/, (_, p) => globalSearch(p)],
   [/^\/api\/apps$/, (_, p) => searchApps(p, 50)],
   [/^\/api\/apps\/by-key\/([^/]+)\/(.+)$/, (m) => byKey(m[1], decodeURIComponent(m[2]))],
-  [/^\/api\/apps\/(\d+)$/, (m) => appBundle(+m[1]).then((b) => b.detail)],
+  [/^\/api\/apps\/(\d+)$/, (m) => app(+m[1])],
   [/^\/api\/apps\/(\d+)\/history$/, async (m, p) => {
     const b = await appBundle(+m[1]);
     const since = daysAgo(int(p.days, 365));
@@ -527,6 +567,8 @@ const ROUTES: [RegExp, Handler][] = [
   }],
   [/^\/api\/ads$/, (_, p) => ads(p)],
   [/^\/api\/ads\/(\d+)$/, (m) => oneAd(+m[1])],
+  [/^\/api\/google-ads$/, (_, p) => googleCompanies(p)],
+  [/^\/api\/google-ads\/(\w+)$/, (m) => googleCompany(m[1])],
   [/^\/api\/xray$/, (_, p) => xrayList(p)],
   [/^\/api\/xray\/(\d+)$/, (m) => load(`xray/${m[1]}.json`)],
   [/^\/api\/ai\/status$/, () => ({ provider: "none", ready: false, reason: READ_ONLY })],

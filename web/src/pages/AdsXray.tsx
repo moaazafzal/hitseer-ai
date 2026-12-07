@@ -3,7 +3,7 @@ import { Link, useParams, useSearchParams } from "react-router-dom";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { api } from "../api";
 import { Badge, Button, Card, Empty, ErrorBox, Icon, Input, KV, Notice, Page, Pager, PlatformBadge, Select, Spinner, Tabs, ago, fmtDate, fmtDateTime, fmtInt, useApi } from "../components/ui";
-import { AdGrid, AdWindow, NETWORK, OtherLibraries, countryName } from "../components/Ads";
+import { AdGrid, AdWindow, LibraryTabs, NETWORK, OtherLibraries, countryName } from "../components/Ads";
 import { useFilters } from "./Search";
 import { IS_LOCAL, STATIC } from "../brand";
 
@@ -44,6 +44,7 @@ export function Ads() {
   );
   return (
     <Page title="Ad Library" subtitle="The videos games advertise with, and how often each one was shown. Read from Snapchat's public Ads Gallery, which lists every ad of the last 12 months in the EU and Turkey with its views.">
+      <LibraryTabs value="/ads" />
       <Card>
         <div className="flex flex-wrap items-center gap-2 pt-3">
           <form onSubmit={(e) => { e.preventDefault(); f.set({ q: text.trim() }); }} className="flex gap-1 max-w-full"><Input placeholder="Game, studio or ad text" value={text} onChange={(e) => setText(e.target.value)} className="w-60 min-w-0" /><Button type="submit">Search</Button></form>
@@ -84,7 +85,7 @@ export function Ads() {
       )}
       <Card title={f.get("q") ? `Search “${f.get("q")}” in the other ad libraries` : "Other ad libraries"}>
         {f.get("q") ? <OtherLibraries title={f.get("q")} studio={f.get("q")} />
-          : <div className="text-[13px] text-ink-2">Meta, TikTok, Google and Apple have public ad libraries too, but HitSeer may not read them by program. Search for a game above, or open its Ads tab, and you get buttons that run the same search there.</div>}
+          : <div className="text-[13px] text-ink-2">Meta, TikTok and Apple have public ad libraries too, but HitSeer may not read them by program. Search for a game above, or open its Ads tab, and you get buttons that run the same search there.</div>}
       </Card>
       {ad && <AdWindow id={Number(ad)} onClose={() => f.set({ ad: null, offset: f.get("offset") })} />}
     </Page>

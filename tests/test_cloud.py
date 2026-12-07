@@ -316,9 +316,34 @@ def test_every_update_starts_the_timer_of_the_next_one():
     update, timer = workflow("cloud.yml"), workflow("next.yml")
     last = update["jobs"]["next"]
     assert last["needs"] == ["due", "run"] and last["if"].startswith("always() && needs.due.outputs.go == 'true'")  # failed ones too
-    assert "gh workflow run next.yml" in last["steps"][0]["run"] and last["permissions"] == {"actions": "write"}
+    assert "gh workflow run next.yml" in last["steps"][0]["run"] and last["permissions"] == {"contents": "read", "actions": "write"}
     wait = timer["jobs"]["start"]
     assert wait["environment"]["name"] == "hourly"  # its wait timer is the hour; nothing waits on a machine
     assert "gh workflow run cloud.yml" in wait["steps"][0]["run"] and "-f timer=true" in wait["steps"][0]["run"]
     assert update[True]["workflow_dispatch"]["inputs"]["timer"]["default"] is False  # YAML reads the key "on" as true
     assert timer["concurrency"] == {"group": "next", "cancel-in-progress": True} != update["concurrency"]
+
+
+@pytest.mark.parametrize("read, started, go", [
+    ("168", "168", True), ("167", "24", True),  # the second after a failed read
+    ("9999", "9999", True),  # never read
+    ("100", "100", False), ("200", "3", False),  # it failed today, or it is still running
+    ("", "200", False), ("200", "", False),  # GitHub's API does not answer: the next hour will do
+])
+def test_googles_ads_are_read_once_a_week(tmp_path, read, started, go):
+    update, weekly = workflow("cloud.yml"), workflow("google-ads.yml")
+    step = update["jobs"]["next"]["steps"][1]
+    gh = tmp_path / "gh"
+    gh.write_text(f'''#!/bin/bash
+case "$1 $2" in "workflow run") echo "started $3"; exit;; */releases/tags/db) h="{read}";; */google-ads.yml/runs*) h="{started}";; esac
+[ -n "$h" ] && echo "$h"
+''')
+    gh.chmod(0o755)
+    out = subprocess.run(["bash", "-e", "-c", step["run"]], check=True, capture_output=True, text=True, env={
+        "PATH": f"{tmp_path}:/usr/bin:/bin", "GITHUB_REPOSITORY": "o/r"}).stdout
+    assert ("started google-ads.yml" in out) is go
+    # What the weekly workflow saves is what the update fetches. Nothing is saved of a test with some of the files.
+    steps = {s.get("name"): s for s in weekly["jobs"]["read"]["steps"]}
+    assert "db.sh save-google" in steps["Save the result"]["run"] and steps["Save the result"]["if"] == "${{ !inputs.files }}"
+    fetch = next(s for s in update["jobs"]["run"]["steps"] if "fetch-google" in s.get("run", ""))
+    assert fetch["continue-on-error"] is True and "SCOUT_GOOGLE_ADS_FILE=" in fetch["run"]

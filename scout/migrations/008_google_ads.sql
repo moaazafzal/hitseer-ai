@@ -12,8 +12,8 @@ CREATE TABLE google_advertisers (
     month        integer NOT NULL,       -- shown in the last 30 days
     new          integer NOT NULL,       -- first shown in the last 30 days
     new_before   integer NOT NULL,       -- first shown in the 30 days before that
-    views_min    bigint NOT NULL,        -- times shown: Google gives a range per ad, these are the sums
-    views_max    bigint,                 -- null: no upper end (an ad with more than 10 million)
+    views_min    bigint NOT NULL,        -- times shown until 90 days before `day`: Google gives a range per ad, these are the
+    views_max    bigint,                 -- sums. null: no upper end (an ad with more than 10 million), 0: no ad has a number yet
     play_views   bigint NOT NULL,        -- at least so many of them in Google Play
     first_day    date NOT NULL,
     last_day     date NOT NULL,
