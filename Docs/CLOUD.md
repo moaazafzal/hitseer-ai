@@ -243,13 +243,14 @@ deploys the old tunnel launcher to the same Firebase project, over the website.
 | `.github/workflows/cloud.yml` | Job `due` (is an update due?), then the run: Postgres, restore, collect, save, build, export, deploy, keep-alive commit; job `next` starts the timer |
 | `.github/workflows/next.yml` | The timer: waits in the environment `hourly`, then starts `cloud.yml` |
 | `.github/workflows/google-ads.yml` | The weekly read of Google's ads files |
+| `.github/workflows/page-check.yml` | `scripts/online_check.py` against the live site, by hand after a change to the web app; keeps the screenshots for a day |
 | `deploy/cloud/db.sh` | `restore`, `save`, `seed`, `fetch`, `save-google`, `fetch-google` against the release `db`, encrypting and decrypting with `SCOUT_DB_KEY` (uploads first, renames after, so a failed upload loses nothing) |
 | `deploy/cloud/firebase.json` | Hosting: SPA rewrite, `no-cache`, security headers, `noindex` |
 | `scout/cloud.py` | Lanes, due rules (`EVERY_RUN`, `ROTATING`, `RUN_EVERY_H`), the time-boxed run (`python -m scout cloud-run [--plan]`) |
 | `scout/jobs.py` | `set_deadline`, `_out_of_time`, `_rotating`, `rotation_cycle` (deadlines, cursors and cycles used by the jobs) |
 | `scout/static_export.py` | `python -m scout export-static <dir>`: the JSON files below |
 | `web/src/static.ts` | The API in the browser for static builds (`vite build --mode static`, flag `STATIC` in `brand.ts`) |
-| `scripts/online_check.py` | Every page at 320, 390 and 1280 px in headless Chrome, plus the icons, app manifest and share picture, against a built site and an export or against the live site: no script errors, error boxes, spinners or page wider than the screen |
+| `scripts/online_check.py` | Every page at 320, 390, 820 and 1280 px in headless Chrome, plus the icons, app manifest and share picture, against a built site and an export or against the live site: no script errors, error boxes, spinners, page wider than the screen or text out of its card |
 
 ### Data files
 
@@ -286,4 +287,5 @@ Numbers from the first local export (2026-12-06, 18,837 games): 1,442 files, 174
 
 ```bash
 .venv/bin/python scripts/online_check.py https://hitseer-ai.web.app    # the live site, after a run
+gh workflow run page-check.yml                                           # the same on GitHub
 ```

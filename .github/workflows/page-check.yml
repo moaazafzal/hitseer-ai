@@ -1,0 +1,33 @@
+# Opens every page of the live site at four widths (scripts/online_check.py) after a change to the web app, without a
+# computer of our own. By hand: gh workflow run page-check.yml. One run loads about 80 MB of Firebase's 360 MB a day.
+name: page-check
+
+on: workflow_dispatch
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest # has Google Chrome
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+
+      - name: Install
+        run: pip install playwright
+
+      - name: Check the pages
+        run: python scripts/online_check.py https://hitseer-ai.web.app shots
+
+      - name: Keep the screenshots for a day
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: shots
+          path: shots
+          retention-days: 1

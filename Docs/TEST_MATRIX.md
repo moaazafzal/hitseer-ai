@@ -6,6 +6,7 @@
 .venv/bin/python scripts/screenshots.py OUT [--dark] [--pages /a,/b]   # UI check in Chrome via Playwright
 .venv/bin/python scripts/online_check.py web/dist-static DATA [SHOTS]  # online version, every page at 320 / 390 / 820 / 1280 px
 .venv/bin/python scripts/online_check.py https://hitseer-ai.web.app      # the same against the live site
+gh workflow run page-check.yml          # the live site, checked on GitHub
 ```
 
 Last run 2026-12-07 (ads on Google): **314 passed** offline; online version: all 56 pages fine at 320, 390, 820 and

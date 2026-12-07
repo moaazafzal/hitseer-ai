@@ -171,7 +171,7 @@ point `SCOUT_DATA_DIR` at a temporary folder so they never touch `data/admin-pas
   write buttons with `!STATIC`. Run `scripts/online_check.py` before pushing UI changes.
 - **Phone widths.** Cards (`Card`) may shrink (`min-w-0`) and every table sits in an `overflow-x-auto` box, so a
   wide table scrolls inside its card instead of widening the page; long unbroken values use `<Badge wrap>`.
-  `scripts/online_check.py` fails when any page is wider than 320, 390 or 1280 px.
+  `scripts/online_check.py` fails when any page is wider than 320, 390, 820 or 1280 px, or a text leaves its card.
 - **Time-boxed jobs.** Cloud runs give each job a deadline. A new job with a long loop calls `_out_of_time(stats)` at
   the top of each iteration (between requests, never inside a transaction; `test_cloud.py` fails without it). One that
   does not stop holds up the whole run for five minutes and keeps the jobs behind it in its lane from ever starting.
