@@ -106,6 +106,7 @@ The share picture's game symbols come from `web/art/pictograms.png` (a ChatGPT s
 | `.github/workflows/cloud.yml` | The hourly cloud run: job `due` (ends starts that come too early), Postgres in Docker, restore, `cloud-run`, save, `build:static`, `export-static`, Firebase deploy, keep-alive commit after 45 quiet days, job `next` (starts the timer) |
 | `.github/workflows/next.yml` | The timer between two cloud runs: waits 50 minutes in the environment `hourly`, then starts `cloud.yml` |
 | `.github/workflows/google-ads.yml` | Reads Google's ads files once a week (about 20 minutes); started by the job `next` of `cloud.yml` when the stored read is a week old, or by hand |
+| `.github/workflows/page-check.yml` | `scripts/online_check.py` against the live site on GitHub, by hand: `gh workflow run page-check.yml` |
 | `web/src/` | React 19 + Vite + Tailwind 4 + ECharts 6. `main.tsx` routes (pages lazy-loaded), `components/ui.tsx` shared UI, `components/Chart.tsx`, `components/Video.tsx` (preview player, hls.js on demand), `components/Ads.tsx` (ad cards, detail window, search links to other ad libraries), `components/GoogleAds.tsx` (ads on Google: numbers, ads with their links), `pages/*`. `static.ts`: the API answered in the browser from the exported JSON in static builds (`npm run build:static`, flag `STATIC` in `brand.ts`) |
 | `web/public/`, `web/art/` | Icons, app manifest and share picture, copied to the site's root by both builds; the symbol sheet they are drawn from ([Icon](#icon)) |
 | `tests/` | pytest suite (offline + `live` marker), fixtures |

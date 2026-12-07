@@ -183,7 +183,7 @@ tests/              pytest suite and fixtures
 scripts/            launchd installer, remote access (tunnel), screenshot and online-version checkers
 deploy/cloud/       online version: database dump script, Firebase Hosting config (site built by the workflow)
 deploy/firebase/    old launcher page for remote access (Firebase Hosting)
-.github/workflows/  cloud.yml: the hourly cloud run; next.yml: the timer that starts it; google-ads.yml: Google's ads, weekly
+.github/workflows/  cloud.yml: the hourly cloud run; next.yml: the timer that starts it; google-ads.yml: Google's ads, weekly; page-check.yml: every page of the live site, by hand
 Docs/               design, data sources, parity, limitations, progress
 data/               local only, never committed: backups, logs, X-Ray output, secret key, admin password
 ```

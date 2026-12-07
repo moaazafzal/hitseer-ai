@@ -4,6 +4,7 @@
     .venv/bin/python -m scout export-static /tmp/site-data
     .venv/bin/python scripts/online_check.py web/dist-static /tmp/site-data [/tmp/shots]
     .venv/bin/python scripts/online_check.py https://hitseer-ai.web.app [/tmp/shots]      # the live site
+    ONLY=/apps/ .venv/bin/python scripts/online_check.py ...                              # only pages with this in their address
 
 Every page at 320, 390, 820 and 1280 px: no script errors, no error boxes, no spinner left, nothing wider than the
 screen (wide tables scroll inside their card), no text that runs out of its card. Also the icons, the app manifest and
@@ -135,7 +136,7 @@ def main() -> int:
     shots = Path(rest[0]) if rest else None
     if shots:
         shots.mkdir(parents=True, exist_ok=True)
-    paths = pages(load)
+    paths = [p for p in pages(load) if os.environ.get("ONLY", "") in p]
     problems: list[Any] = head_files(base)
     with sync_playwright() as p:
         browser = p.chromium.launch(channel="chrome", headless=True)
