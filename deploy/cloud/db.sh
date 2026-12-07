@@ -5,13 +5,16 @@
 #   deploy/cloud/db.sh save        dump the container's database, encrypt and upload it; the dump before stays as a fallback
 #   deploy/cloud/db.sh seed FILE   encrypt and upload a dump made elsewhere (first setup, or moving the data back to the cloud)
 #   deploy/cloud/db.sh fetch FILE  download and decrypt the newest dump (to run the full app on a Mac)
+#   deploy/cloud/db.sh save-google FILE    encrypt and upload the weekly read of Google's ads (workflow google-ads)
+#   deploy/cloud/db.sh fetch-google FILE   download and decrypt it, for the job google_ads
 #
 # Every command needs SCOUT_DB_KEY: the passphrase in the repository secret DB_KEY (the owner keeps a copy). The
-# release is public, so a dump is never uploaded unencrypted. Also needs gh (GH_TOKEN in Actions) and, for
+# release is public, so nothing is ever uploaded there unencrypted. Also needs gh (GH_TOKEN in Actions) and, for
 # restore/save, docker with the container "pg" (postgres:17): the runner's own pg_dump is older than the server.
-# Assets: aquascout.dump.enc (newest), aquascout-prev.dump.enc (the one before).
+# Assets: aquascout.dump.enc (newest), aquascout-prev.dump.enc (the one before), google-ads.jsonl.gz.enc.
 set -euo pipefail
 REL=db
+GOOGLE=google-ads.jsonl.gz.enc
 REPO=${GITHUB_REPOSITORY:-$(gh repo view --json nameWithOwner -q .nameWithOwner)}
 DIR=${RUNNER_TEMP:-/tmp}/hitseer-db
 OPENSSL=${OPENSSL:-$(command -v /opt/homebrew/opt/openssl@3/bin/openssl || command -v openssl)}
@@ -28,9 +31,10 @@ encrypt() {  # encrypt IN OUT (AES-256-CBC, PBKDF2; the passphrase never appears
   "$OPENSSL" enc -aes-256-cbc -pbkdf2 -iter 200000 -salt -pass env:SCOUT_DB_KEY -in "$1" -out "$2"
 }
 
-decrypt() {  # decrypt IN OUT, then check it is a pg_dump archive (a wrong key fails here, not in pg_restore)
-  if "$OPENSSL" enc -d -aes-256-cbc -pbkdf2 -iter 200000 -pass env:SCOUT_DB_KEY -in "$1" -out "$2" &&
-    [ "$(head -c 5 "$2")" = "PGDMP" ]; then
+is_dump() { [ "$(head -c 5 "$1")" = "PGDMP" ]; }
+
+decrypt() {  # decrypt IN OUT CHECK..., where CHECK... OUT tells whether it is what it should be (a wrong key fails here)
+  if "$OPENSSL" enc -d -aes-256-cbc -pbkdf2 -iter 200000 -pass env:SCOUT_DB_KEY -in "$1" -out "$2" && "${@:3}" "$2"; then
     return 0
   fi
   rm -f "$2"
@@ -62,7 +66,7 @@ upload() {  # encrypt DUMP, upload it as aquascout-new.dump.enc, then rotate: ne
 newest() {  # newest dump that downloads and decrypts, into FILE
   for name in aquascout.dump.enc aquascout-new.dump.enc aquascout-prev.dump.enc; do
     gh release download "$REL" --repo "$REPO" --pattern "$name" --dir "$DIR" --clobber 2>/dev/null || continue
-    if decrypt "$DIR/$name" "$1"; then
+    if decrypt "$DIR/$name" "$1" is_dump; then
       echo "using $name ($(du -h "$DIR/$name" | cut -f1))" >&2
       return 0
     fi
@@ -101,7 +105,7 @@ case "${1:-}" in
     ;;
   seed)
     [ -f "${2:-}" ] || { echo "usage: $0 seed FILE.dump" >&2; exit 2; }
-    [ "$(head -c 5 "$2")" = "PGDMP" ] || { echo "$2 is not a pg_dump custom-format file (pg_dump -Fc)" >&2; exit 2; }
+    is_dump "$2" || { echo "$2 is not a pg_dump custom-format file (pg_dump -Fc)" >&2; exit 2; }
     upload "$2"
     echo "seeded from $2 (encrypted)"
     ;;
@@ -110,8 +114,21 @@ case "${1:-}" in
     newest "$2" || { echo "no usable dump in release '$REL'" >&2; exit 1; }
     echo "decrypted to $2: pg_restore --no-owner --no-acl -d aquascout $2"
     ;;
+  save-google)
+    gzip -t "${2:?usage: $0 save-google FILE.jsonl.gz}"
+    encrypt "$2" "$DIR/$GOOGLE"
+    gh release upload "$REL" "$DIR/$GOOGLE" --repo "$REPO" --clobber
+    echo "saved the read of Google's ads ($(du -h "$DIR/$GOOGLE" | cut -f1))"
+    rm -f "$DIR/$GOOGLE"
+    ;;
+  fetch-google)
+    [ -n "${2:-}" ] || { echo "usage: $0 fetch-google OUT.jsonl.gz" >&2; exit 2; }
+    gh release download "$REL" --repo "$REPO" --pattern "$GOOGLE" --dir "$DIR" --clobber
+    decrypt "$DIR/$GOOGLE" "$2" gzip -t
+    rm -f "$DIR/$GOOGLE"
+    ;;
   *)
-    sed -n '2,12p' "$0"
+    sed -n '2,14p' "$0"
     exit 2
     ;;
 esac

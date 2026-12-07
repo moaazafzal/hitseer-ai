@@ -1,0 +1,46 @@
+# Ads on Google (Docs/DATA_SOURCES.md): reads the data files of Google's Ads Transparency Center, about 430 GB for free
+# download, without storing them, and keeps the advertisers of games as one small encrypted file in the release "db".
+# Every update (cloud.yml) matches that file with the studios, and starts this workflow when the file is a week old.
+name: google-ads
+
+on:
+  workflow_dispatch:
+    inputs:
+      files:
+        description: Only the first N of 2,500 files, for a speed test (nothing is saved)
+        default: ""
+
+concurrency:
+  group: google-ads
+  cancel-in-progress: false
+
+permissions:
+  contents: write # the result is a release asset
+
+jobs:
+  read:
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    env:
+      FILES: ${{ inputs.files }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+          cache: pip
+          cache-dependency-path: pyproject.toml
+
+      - name: Install
+        run: pip install .
+
+      - name: Read Google's files
+        run: python -m scout google-ads "$RUNNER_TEMP/google-ads.jsonl.gz" ${FILES:+--files "$FILES"}
+
+      - name: Save the result
+        if: ${{ !inputs.files }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SCOUT_DB_KEY: ${{ secrets.DB_KEY }}
+        run: deploy/cloud/db.sh save-google "$RUNNER_TEMP/google-ads.jsonl.gz"

@@ -41,7 +41,7 @@ def main(argv: list[str] | None = None) -> int:
     e.add_argument("out")
     g = sub.add_parser("google-ads", help="read Google's Ads Transparency Center files (hundreds of GB, streamed) into a small file")
     g.add_argument("out")
-    g.add_argument("--workers", type=int, default=8)
+    g.add_argument("--workers", type=int, default=4, help="reading processes")
     g.add_argument("--files", type=int, help="only the first N files, for a test")
     args = ap.parse_args(argv)
 

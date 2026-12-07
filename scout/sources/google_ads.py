@@ -26,10 +26,11 @@ import tempfile
 import time
 import unicodedata
 from collections import Counter, defaultdict
-from concurrent.futures import ProcessPoolExecutor
+from concurrent.futures import ProcessPoolExecutor, as_completed
 from datetime import date, datetime, timedelta, timezone
-from functools import lru_cache, partial
+from functools import lru_cache
 from pathlib import Path
+from sys import intern
 from typing import Iterable, Iterator
 
 from ..http import HttpError, fetch, lines
@@ -45,6 +46,7 @@ RUNNING_DAYS = 7  # an ad shown in the last 7 days of the data counts as running
 TOP_ADS = 20  # the most shown ads kept per advertiser, running ones first
 NEW_ADS = 10  # and the newest ones
 ATTEMPTS = 5  # per file
+BATCH = 20  # files per task of a process
 
 
 # ------------------------------------------------------------------------------------------------ company names
@@ -157,8 +159,8 @@ class Advertiser:
         regions = [r for r in row["region_stats"] if r.get("first_shown") and r.get("last_shown")]
         if not regions:
             return
-        fmt = row["ad_format_type"].lower()
-        first, last = min(r["first_shown"] for r in regions), max(r["last_shown"] for r in regions)
+        fmt = intern(row["ad_format_type"].lower())  # the same few strings in millions of ads: one copy of each
+        first, last = intern(min(r["first_shown"] for r in regions)), intern(max(r["last_shown"] for r in regions))
         # "EEA" is Google's own sum of its countries; Turkey comes on top.
         whole = [r for r in regions if r["region_code"] in ("EEA", "TR")] or regions
         ranges = [_range(r) for r in whole]
@@ -167,8 +169,8 @@ class Advertiser:
         for r in whole:
             for s in (r.get("surface_serving_stats") or {}).get("surface_serving_stats") or []:
                 if n := _range(s)[0]:  # every ad has "0 to 1,000" for every place, also where it never ran
-                    on[s["surface"].lower()] += n
-        places = sorted(((_range(r), r["region_code"], r["last_shown"]) for r in regions if r["region_code"] != "EEA"), reverse=True)
+                    on[intern(s["surface"].lower())] += n
+        places = sorted(((_range(r), intern(r["region_code"]), r["last_shown"]) for r in regions if r["region_code"] != "EEA"), reverse=True)
         runs = last >= days["week"]
         self.ads += 1
         self.formats[fmt] += 1
@@ -251,7 +253,7 @@ def _days(day: date) -> dict[str, str]:
 
 
 def _read(files: list[dict], day: date, folder: str) -> tuple[str, int]:
-    """One process: read these files and leave the counts in `folder`. A file counts once it was read to its end."""
+    """One task of a process: read these files and leave the counts in `folder`. A file counts once it was read to its end."""
     total: Counter = Counter()
     games: dict[bytes, Advertiser] = {}
     days = _days(day)
@@ -273,9 +275,10 @@ def _read(files: list[dict], day: date, folder: str) -> tuple[str, int]:
     return out.name, sum(int(f["size"]) for f in files)
 
 
-def scan(out: str | Path, workers: int = 8, limit: int | None = None) -> dict:
+def scan(out: str | Path, workers: int = 4, limit: int | None = None) -> dict:
     """Read Google's newest export (or only `limit` of its files, for tests) and write the advertisers of games to `out`,
-    gzipped JSON lines: one line about the read, then one per advertiser."""
+    gzipped JSON lines: one line about the read, then one per advertiser. An advertiser's ads are spread over all files, so
+    every process meets nearly every advertiser: they hand over their counts after each BATCH and only this one has them all."""
     t0 = time.monotonic()
     written, files = export()
     day = written.date()
@@ -286,11 +289,19 @@ def scan(out: str | Path, workers: int = 8, limit: int | None = None) -> dict:
     games: dict[bytes, Advertiser] = {}
     size = 0
     with tempfile.TemporaryDirectory() as folder, ProcessPoolExecutor(workers) as pool:
-        for path, n in pool.map(partial(_read, day=day, folder=folder), [files[i::workers] for i in range(min(workers, len(files)))]):
-            with open(path, "rb") as f:
-                _merge(total, games, pickle.load(f), days)
-            Path(path).unlink()
-            size += n
+        tasks = [pool.submit(_read, files[i:i + BATCH], day, folder) for i in range(0, len(files), BATCH)]
+        try:
+            for n, task in enumerate(as_completed(tasks), 1):
+                path, read = task.result()
+                with open(path, "rb") as f:
+                    _merge(total, games, pickle.load(f), days)
+                Path(path).unlink()
+                size += read
+                if n % 10 == 0 or n == len(tasks):
+                    log.info("%d of %d GB after %d s", size / 1e9, sum(int(f["size"]) for f in files) / 1e9, time.monotonic() - t0)
+        except BaseException:
+            pool.shutdown(wait=False, cancel_futures=True)
+            raise
     meta = {"day": day.isoformat(), "written": written.isoformat(), "read_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
             "files": len(files), "of_files": listed, "gb": round(size / 1e9, 1), "ads": sum(total.values()), "advertisers": len(total),
             "game_ads": sum(a.ads for a in games.values()), "game_advertisers": len(games), "seconds": round(time.monotonic() - t0)}
