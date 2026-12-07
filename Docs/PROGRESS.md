@@ -41,8 +41,8 @@ every feature's status is in [FEATURE_PARITY.md](FEATURE_PARITY.md).
   - New source `scout/sources/google_ads.py`: the workflow `google-ads` reads all 426 GB once a week on a GitHub runner
     (164.9 million ads in 16 minutes, nothing stored but one encrypted file of 80 MB), the job `google_ads` matches the
     companies with our studios every 6 hours ([how](DATA_SOURCES.md#how-the-ads-on-google-are-read-google_ads)).
-    Migration 008, `/api/google-ads`, two MCP tools. First full match: 1,726 companies of 2,335 studio accounts, and 731
-    other companies that advertise apps.
+    Migration 008, `/api/google-ads`, two MCP tools. Live since 21:57 UTC: 1,792 companies of 2,408 studio accounts and 721
+    other companies that advertise apps, 196,254 running ads; the job takes 17 seconds.
   - New pages: Ad Library → "Google: companies" (who runs the most ads, who grows, who just started, per country) and one
     page per company. The Ads tab of a game and the studio page show the running ads of the company, how often and where
     they were shown, and a button to every kept ad at Google.
@@ -53,7 +53,7 @@ every feature's status is in [FEATURE_PARITY.md](FEATURE_PARITY.md).
     has a legal form, so never for a private person, and serves the Google match and the Snapchat search.
   - Layout: the number tiles of a game page were too narrow on tablets and for installs in the billions, and Compare
     squeezed its columns on phones (they scroll sideways now). The page check also looks at 820 px and for text that runs
-    out of its card.
+    out of its card, and runs on GitHub too (`gh workflow run page-check.yml`): its fonts are wider than a Mac's.
 - **486 studio websites were never asked for their app-ads.txt.** On the first day a few dead sites had paused the requests to
   all others, and these counted as read for two weeks (the SayGames page said "paused after repeated failures"). They are
   read again with the next updates.
