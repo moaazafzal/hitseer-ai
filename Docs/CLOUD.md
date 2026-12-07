@@ -18,6 +18,9 @@ GitHub Actions, workflow .github/workflows/cloud.yml, once an hour (next.yml is 
   4. npm run build:static + python -m scout export-static    -> deploy/cloud/site (web app + /data/*.json)
   5. FirebaseExtended/action-hosting-deploy  ->  Firebase Hosting, project hitseer-ai (Spark plan, static files)
 
+once a week, workflow google-ads.yml (started by cloud.yml when the stored read is 7 days old)
+  Google's ads files (426 GB)  ->  python -m scout google-ads  ->  encrypt  ->  release "db": google-ads.jsonl.gz.enc
+
 browser  ->  https://hitseer-ai.web.app  ->  React app built in "static" mode reads /data/*.json
              (no server, no database, nothing runs between two workflow runs)
 ```
@@ -61,6 +64,11 @@ The browser does the work the server does in the full app, from exported JSON, s
 - **Safety net:** three scheduled starts an hour (cron `11,31,51 * * * *`) get the updates going again when a timer was
   lost. They are not the clock because GitHub starts scheduled runs late under load and drops some: on 2026-12-06 one of
   six came by 21:50 UTC, 3.5 hours late.
+- **Google's ads, once a week:** the job `next` of an update starts `google-ads.yml` when the stored read is at least 167
+  hours old (after a failed read again 23 hours later). It reads Google's 2,500 files in about 20 minutes next to the
+  hourly updates and replaces `google-ads.jsonl.gz.enc`. Every update downloads that file, and the job `google_ads` matches it
+  with the studios every 6 hours, so new studios get their ads the same day. Without the file the job is skipped and the
+  website keeps what it has. By hand: `gh workflow run google-ads.yml`.
 - **Never twice:** the job `due` lets a timer or a scheduled start go on only when the last saved database and the last
   failed run are at least 45 minutes old; otherwise the run ends after a few seconds. Updates started by hand always go.
   `SCOUT_CLOUD_EVERY_H` in the workflow is the hours between updates.
@@ -125,6 +133,8 @@ The browser does the work the server does in the full app, from exported JSON, s
 - **Release storage:** release assets have no storage or bandwidth quota (each file must stay under 2 GiB). Each run
   uploads one dump (62 MB with 28,985 apps on 2026-12-06, 104 MB with 55,051 a day later) and deletes the oldest; it
   grows with the data; long before 2 GiB, prune snapshots or split the dump.
+- **Google's ads files** are read by a runner from Google's public storage: free for both sides, 426 GB a week that are
+  never stored. The result (80 MB) is downloaded by every update from the release.
 - **Firebase Hosting Spark:** 10 GB stored, 360 MB a day served. The site is about 175 MB of JSON (1,440 files,
   about 45 MB compressed); a deploy uploads only changed files. A visitor downloads only what a page needs: the app
   index (`apps.json`, 6.4 MB compressed with 55,051 games, about 117 bytes a game) once per visit for search pages, a game bundle (about 0.5 MB compressed)
@@ -191,6 +201,7 @@ gh run list --workflow next.yml --limit 1       # the timer: "waiting" until the
 gh run view <id> --log                          # one run's log (the cloud-run summary lists every job)
 gh workflow run cloud.yml                       # run now (budget input: -f budget=5)
 gh workflow run cloud.yml -f publish_only=true  # republish the saved data without collecting
+gh workflow run google-ads.yml                  # read Google's ads now (-f files=40: speed test, saves nothing)
 gh workflow disable cloud.yml                   # pause (gh workflow enable cloud.yml to resume)
 ```
 
@@ -231,7 +242,8 @@ deploys the old tunnel launcher to the same Firebase project, over the website.
 | --- | --- |
 | `.github/workflows/cloud.yml` | Job `due` (is an update due?), then the run: Postgres, restore, collect, save, build, export, deploy, keep-alive commit; job `next` starts the timer |
 | `.github/workflows/next.yml` | The timer: waits in the environment `hourly`, then starts `cloud.yml` |
-| `deploy/cloud/db.sh` | `restore`, `save`, `seed`, `fetch` against the release `db`, encrypting and decrypting with `SCOUT_DB_KEY` (uploads first, renames after, so a failed upload loses nothing) |
+| `.github/workflows/google-ads.yml` | The weekly read of Google's ads files |
+| `deploy/cloud/db.sh` | `restore`, `save`, `seed`, `fetch`, `save-google`, `fetch-google` against the release `db`, encrypting and decrypting with `SCOUT_DB_KEY` (uploads first, renames after, so a failed upload loses nothing) |
 | `deploy/cloud/firebase.json` | Hosting: SPA rewrite, `no-cache`, security headers, `noindex` |
 | `scout/cloud.py` | Lanes, due rules (`EVERY_RUN`, `ROTATING`, `RUN_EVERY_H`), the time-boxed run (`python -m scout cloud-run [--plan]`) |
 | `scout/jobs.py` | `set_deadline`, `_out_of_time`, `_rotating`, `rotation_cycle` (deadlines, cursors and cycles used by the jobs) |
@@ -249,12 +261,13 @@ deploys the old tunnel launcher to the same Firebase project, over the website.
 | `dev/<id // 512>.json` | Per studio: detail, publisher evidence, transfers, app-ads.txt domain |
 | `charts/<platform>.<country>.<chart>.<genre>.json` | Latest capture, the one about a day earlier, and the captures for the mover windows, as app id lists |
 | `events.json`, `installs/<days>.json`, `showcase.json`, `ads.json`, `xray.json`, `xray/<id>.json` | Feeds, install gains, gallery, ad library, X-Ray reports |
+| `google-ads.json`, `google/<third and fourth digit of the id>.json` | Companies with ads on Google: the list (columnar), and everything about each one |
 | `overview.json`, `catalog.json`, `publishers.json`, `publisher/<slug>.json`, `radar/*.json`, `pulse/<days>.json`, `opportunities/<kind>.json`, `steam.json`, `ideas.json`, `health.json`, `charts/options.json` | Answers of the matching API routes, saved as they are |
 
 ### Keeping both versions in step
 
 - `web/src/static.ts` re-implements parts of `scout/queries.py` in TypeScript: `matcher` is `_where`, `sorter` is
-  `SORTS`, plus top charts, movers, the events feed, studio search, similar games and compare. When a filter, sort
+  `SORTS`, plus top charts, movers, the events feed, studio search, companies with ads on Google, similar games and compare. When a filter, sort
   or field changes in `queries.py`, change `static.ts` too (and `static_export.INDEX_FIELDS` if the index needs the
   field).
 - A page that calls a new GET route needs a matching entry in `ROUTES` in `static.ts`, or it shows "not found"

@@ -14,7 +14,8 @@ showing invented data.
 | No Google Play search | robots.txt disallows `/store/search` | Discovery through category pages, the games home, related links, studio pages and iOS bundle ids; App Store live search in Track |
 | Playable ads | Only Snapchat publishes them, with the ad they belong to | Playables of Snapchat ads (Ad Library → with a playable) |
 | Ads inside other games (AppLovin, Mintegral, Unity, ironSource, Moloco) | These networks publish no library | — |
-| Ads on Meta, TikTok, Google and the App Store | Programs need a token, an approved key or a cloud login, or are not allowed ([DATA_SOURCES.md](DATA_SOURCES.md#deliberately-not-used)) | Buttons on every game's Ads tab that open the search in these libraries; Meta ads with a token |
+| Pictures, videos and texts of ads on Google, and which game an ad is for | Google's files for programs leave them out; its website shows them to people | Numbers per company, and a link to each ad's page at Google |
+| Ads on Meta, TikTok and the App Store | Programs need a token or an approved key, or are not allowed ([DATA_SOURCES.md](DATA_SOURCES.md#deliberately-not-used)) | Buttons on every game's Ads tab that open the search in these libraries; Meta ads with a token |
 | iOS X-Ray | App Store binaries are FairPlay-encrypted | Android X-Ray of the same game when it exists |
 | App Store preview videos for every game | The Lookup API does not return them; they come from product pages, which are fetched only for watched and top-50 charting games (90 pages per 45 minutes) | Preview videos for those games; Google Play (YouTube) and Steam promo videos |
 | Studio country for App Store-only studios | Apple publishes no seller address | Country from the Play address when the studio is on both stores, or set by hand |
@@ -59,6 +60,14 @@ showing invented data.
   publisher's are missed, and so are studios whose names are too short or too general. With about 12,600 names the first
   pass takes a few days of hourly runs; studios with new chart hits come first. Companies with thousands of ads need
   several runs; until then their games show the ads read so far.
+- **Ads on Google belong to a company, not to a game,** and only those shown in the EEA or Turkey in the last 12 months
+  are known. The files are read once a week. Companies are matched with studios by name
+  ([rules](DATA_SOURCES.md#how-the-ads-on-google-are-read-google_ads)): a studio that advertises under another company name is
+  missed until Google Play tells its legal name (read with each refresh of its games, since 2026-12-07), and two
+  companies with one name can be mixed up. The page names the company, so a person can check.
+- **Views of ads on Google are 90 days old.** Google publishes them that late, as ranges. Running and new ads are current.
+- **Google's topic "Hobbies, Games & Leisure" is wider than games.** The numbers of a company that also sells toys or
+  books include those ads; ads about other topics are left out.
 - **Growth of an ad needs two checks,** normally three days apart. Until then a card shows the views so far.
 - **Older ad media links have expired.** Meta, TikTok and Google sign their creative URLs for a few days. The AdScope
   captures end on 2026-08-24, so none of their previews load any more: cards show the ad text and a link to the ad on the

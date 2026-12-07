@@ -9,7 +9,7 @@ every feature's status is in [FEATURE_PARITY.md](FEATURE_PARITY.md).
 | --- | --- |
 | Online | LIVE since 2026-12-06 10:30 CET: <https://hitseer-ai.web.app>, read-only build published by the GitHub Actions workflow `cloud` once an hour (since 2026-12-06 evening; four times a day before); database as an encrypted dump in the release `db` (key: secret `DB_KEY`, copy in the owner's private companion repository); Firebase Spark, no billing. 19 updates from 2026-12-06 23:30 to 2026-12-07 18:15 UTC, 54 to 66 minutes apart, all green |
 | Full app | Installed nowhere since 2026-12-07: the owner had the local folder and database deleted ([how to bring it back](CLOUD.md#running-the-full-app-on-a-mac-again)) |
-| Tests | 223 offline passed (2026-12-07, also in a fresh clone), 5 live passed (2026-12-05); online version: all 48 pages fine at 320, 390 and 1280 px, live site included |
+| Tests | 313 offline passed (2026-12-07), 5 live passed (2026-12-05); online version: all @PAGES@ pages fine at 320, 390, 820 and 1280 px, live site included |
 | Repo | github.com/moaazafzal/hitseer-ai, public since 2026-12-06 (free Actions minutes; no licence, all rights reserved) |
 
 ## Data after the first collection day (22:30)
@@ -32,6 +32,27 @@ every feature's status is in [FEATURE_PARITY.md](FEATURE_PARITY.md).
 
 ### 2026-12-07
 
+- **Ads on Google** (owner, on the ads page of appsxray.com: "check deeply this website to how they get the data so we
+  will use this too in out website").
+  - How AppsXray does it: its numbers come from the data files of Google's Ads Transparency Center, which Google has to
+    publish because of the EU Digital Services Act (every ad shown in the EEA and Turkey in the last 12 months, free, no
+    login). Its pictures, videos and app names come from its own Chrome extension, which captures the ads that its users
+    look at on Google's pages. No public download has these, so HitSeer links to each ad at Google instead.
+  - New source `scout/sources/google_ads.py`: the workflow `google-ads` reads all 426 GB once a week on a GitHub runner
+    (164.9 million ads in 16 minutes, nothing stored but one encrypted file of 80 MB), the job `google_ads` matches the
+    companies with our studios every 6 hours ([how](DATA_SOURCES.md#how-the-ads-on-google-are-read-google_ads)).
+    Migration 008, `/api/google-ads`, two MCP tools. First full match: 1,726 companies of 2,335 studio accounts, and 731
+    other companies that advertise apps.
+  - New pages: Ad Library → "Google: companies" (who runs the most ads, who grows, who just started, per country) and one
+    page per company. The Ads tab of a game and the studio page show the running ads of the company, how often and where
+    they were shown, and a button to every kept ad at Google.
+  - Found on the way: views come 90 days late and were first shown as "under 0 times" for new ads; now "views from <day>
+    on". Matching by name alone made false pairs ("UBI Soft Pvt Ltd" as Ubisoft, people with common names); now legal
+    form, country, size and topic have to fit too.
+  - Google Play's pages also name the verified company behind a studio (Block Blast: ARETIS LIMITED). It is kept when it
+    has a legal form, so never for a private person, and serves the Google match and the Snapchat search.
+  - Layout: the number tiles of a game page were too narrow on tablets and for installs in the billions. The page check
+    now also looks at 820 px and for text that runs out of its card.
 - **The local copy is gone** (owner: "push eveything to git and remove the project locally so we will have good space").
   Everything was on GitHub already except the X-Ray raw files, logs and the Mac's database; these are now in an archive
   release of the owner's private companion repository, together with one fixed restore point of the cloud database. Tried
@@ -259,8 +280,7 @@ every feature's status is in [FEATURE_PARITY.md](FEATURE_PARITY.md).
    ([CLOUD.md](CLOUD.md#limits-and-cost-0)).
 3. Owner: free tokens for Meta Ad Library, εxodus, Steam (see README); in the cloud they go into repository secrets
    and the workflow's `env`. The Meta job (`ads_import`) is not in the cloud yet: move its Meta part into a lane when the
-   token exists. More ad sources need the owner too: an application for TikTok's Commercial Content API, a Google Cloud
-   login for Google's dataset.
+   token exists. TikTok's ads need the owner too: an application for its Commercial Content API.
 4. Review Movers / Opportunities once 7-14 days of history exist (Movers already works on hours of history).
 5. Test data left in the live database from API checks: list "Test watch" with Royal Match iOS, alert rule "Watch
    updates", saved search "sort games", manual tag `match3` on Royal Match iOS, API key "test", AI ideas 1-3. Delete

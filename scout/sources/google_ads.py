@@ -10,7 +10,7 @@ to one game.
 
 `scan()` reads all files once a week on a GitHub runner (.github/workflows/google-ads.yml). It streams them, stores
 nothing and writes one small file: the advertisers with ads about games, what they run and their most shown ads. The job
-google_ads matches that file with our studios in every cloud run, so a studio found on Tuesday has its ads right away.
+google_ads matches that file with our studios every 6 hours, so a studio found on Tuesday has its ads the same day.
 98% of the ads of known game studios are filed under TOPIC (sample of 2026-12-07), so only these are counted.
 
 Google's terms (adstransparency.google.com/terms) allow information and research only: never sell or monetize this data.
@@ -25,15 +25,14 @@ import pickle
 import re
 import tempfile
 import time
-import unicodedata
 from collections import Counter, defaultdict
 from concurrent.futures import ProcessPoolExecutor, as_completed
 from datetime import date, datetime, timedelta, timezone
-from functools import lru_cache
 from pathlib import Path
 from sys import intern
 from typing import Iterable, Iterator
 
+from ..analysis.companies import HOME, company, same_form
 from ..http import HttpError, fetch, lines
 
 log = logging.getLogger("scout.google_ads")
@@ -48,55 +47,6 @@ TOP_ADS = 20  # the most shown ads kept per advertiser, running ones first
 NEW_ADS = 10  # and the newest ones
 ATTEMPTS = 5  # per file
 BATCH = 20  # files per task of a process
-
-
-# ------------------------------------------------------------------------------------------------ company names
-_LETTERS = str.maketrans({"ı": "i", "ø": "o", "ł": "l", "đ": "d", "ð": "d", "æ": "ae", "œ": "oe", "&": " and ",
-                          "'": "", "’": "", "`": "", "´": ""})
-# Legal forms written out, and forms in other scripts, as the short word of _FORMS.
-_LONG_FORMS = [(re.compile(rf"\b(?:{a})\b" if a.isascii() else a), f" {b} ") for a, b in (
-    (r"sp(?:olka)? z ?o ?o|spolka z ograniczona odpowiedzialnoscia|sp zoo", "spzoo"), ("spolka akcyjna", "sa"),
-    ("anonim sirketi|anonim sti", "as"), ("limited sirketi|limited sti|ltd sti", "ltd"), ("limited liability company", "llc"),
-    ("joint stock company", "jsc"), ("gesellschaft mit beschrankter haftung", "gmbh"), ("sociedad limitada", "sl"),
-    ("sociedad anonima|societe anonyme", "sa"), ("societe par actions simplifiee", "sas"),
-    ("societa a responsabilita limitata", "srl"), ("srl semplificata", "srls"),
-    ("股份有限公司|有限责任公司|有限公司", "ltd"), ("株式会社", "kk"), ("주식회사|\\(주\\)", "kk"))]
-_FORMS = {w: form for form, words in {
-    "ltd": "ltd limited ltda", "inc": "inc incorporated", "llc": "llc", "llp": "llp", "lp": "lp", "corp": "corp corporation",
-    "co": "co company", "plc": "plc", "pte": "pte", "pvt": "pvt private", "pty": "pty", "gmbh": "gmbh mbh", "ug": "ug", "ag": "ag",
-    "kg": "kg kgaa", "se": "se", "oy": "oy oyj", "ab": "ab", "as": "as", "asa": "asa", "aps": "aps", "sa": "sa sac", "sas": "sas sasu",
-    "sarl": "sarl", "srl": "srl srls", "spa": "spa", "sl": "sl slu", "bv": "bv", "nv": "nv", "kk": "kk", "doo": "doo", "dooel": "dooel",
-    "sro": "sro", "kft": "kft", "zrt": "zrt nyrt", "ood": "ood eood", "ou": "ou", "ooo": "ooo", "jsc": "jsc ojsc", "spzoo": "spzoo",
-    "fz": "fz fze fzco fzc fzllc", "dmcc": "dmcc", "sia": "sia", "uab": "uab", "lda": "lda", "bvba": "bvba sprl srlbv",
-}.items() for w in words.split()}
-
-
-@lru_cache(200_000)
-def company(name: str | None) -> tuple[str, frozenset[str]]:
-    """A company name as (its letters and digits without the legal form, the legal form): "SayGames Limited" and
-    "Say Games LTD." are both ("saygames", {"ltd"}). A name without a legal form has an empty one."""
-    text = unicodedata.normalize("NFKD", (name or "").casefold().translate(_LETTERS))
-    text = unicodedata.normalize("NFC", re.sub(r"[\u0300-\u036f]", "", text)).translate(_LETTERS)
-    text = re.sub(r"\.(com|net|io|org|co)\b", r" dot\1", text)  # "Fun.com" is not "Funcom"
-    text = re.sub(r"\b(?:\w\.)+\w\b", lambda m: m[0].replace(".", ""), text)  # l.l.c -> llc, a.s. -> as
-    text = re.sub(r"[\s.]+", " ", text)
-    for pattern, short in _LONG_FORMS:
-        text = pattern.sub(short, text)
-    text = re.sub(r"\([^)]*\)", " ", text) if re.sub(r"\([^)]*\)|[\W_]", "", text) else text  # "Infinity Studio (PK)"
-    words = re.findall(r"[^\W_]+", text)
-    form = set()
-    if len(words) > 1 and words[0] == "kk":  # Japanese and Korean companies may have it in front
-        form.add(words.pop(0))
-    while len(words) > 1:
-        for n in (3, 2, 1):  # "s a", "b v" and "l l c" are written with spaces too
-            tail = words[-n:]
-            if len(words) > n and "".join(tail) in _FORMS and (n == 1 or all(len(w) == 1 for w in tail)):
-                form.add(_FORMS["".join(tail)])
-                del words[-n:]
-                break
-        else:
-            break
-    return "".join(words), frozenset(form - {"co"})
 
 
 # ------------------------------------------------------------------------------------------------ Google's files
@@ -318,6 +268,8 @@ def scan(out: str | Path, workers: int = 4, limit: int | None = None) -> dict:
 
 # ------------------------------------------------------------------------------------------------ our studios
 MIN_SHARE = 0.5  # of an advertiser's ads that must be about games when its name alone does not prove who it is
+MANY_ADS = 100  # ads about games that only a company of some size has
+SOME_ADS = 10
 
 
 def load(path: str | Path) -> tuple[dict, Iterator[dict]]:
@@ -326,35 +278,81 @@ def load(path: str | Path) -> tuple[dict, Iterator[dict]]:
     return json.loads(next(f)), (json.loads(line) for line in f)
 
 
-def by_name(studios: Iterable[dict]) -> dict[str, list[tuple[frozenset[str], dict]]]:
-    """Studios ({"id", "names", "country"}) by the letters of each of their names."""
-    out = defaultdict(list)
+def _play(a: dict) -> bool:
+    """Whether its ads reach Google Play: at least 1% of the counted views."""
+    return a["shown_on"].get("play", 0) * 100 >= sum(a["shown_on"].values()) > 0
+
+
+def _is_studio(a: dict, form: frozenset[str], studio: dict, forms: set[frozenset[str]], countries: set[str], accounts: int) -> bool:
+    """Whether a company is a studio with the same name. `form`: the legal form in the company's name, `forms`: those in the
+    studio's names, `countries`: of all advertisers with this name, `accounts`: how many of the studio's store have it.
+
+    With the same legal form it is the same company. The name alone proves less: "Ubisoft" is not "UBI Soft Pvt Ltd", and
+    many people are called Muhammad Ali. Then most of its ads must be about games, it must have several or reach Google
+    Play, and more has to fit: for two different legal forms ("Square Enix Inc", "SQUARE ENIX Co., Ltd.": one group, or two
+    companies) its size, for a name without one the country, for two names without one both."""
+    known = {f for f in forms if f}
+    if form and any(same_form(form, f) for f in known):
+        return True
+    play, many = _play(a), a["ads"] >= MANY_ADS
+    if a["ads"] / a["all_ads"] < MIN_SHARE or not (play or a["ads"] >= SOME_ADS):
+        return False
+    if form and known:
+        return play and a["ads"] >= SOME_ADS or many and studio["games"] >= SOME_ADS
+    if form and (many or play and a["ads"] >= SOME_ADS):
+        return True
+    if not (form or known or many or play and accounts <= 1):
+        return False
+    if studio["country"]:
+        return a["country"] == studio["country"]
+    return countries <= {a["country"]} and all(a["country"] in HOME[x] for f in known for x in f if x in HOME)
+
+
+def _advertises_apps(a: dict) -> bool:
+    """Whether a company that is none of our studios belongs in the list: its ads are mostly videos about games, run now and
+    reach Google Play. The topic also has pet shops, photo books, lotteries and betting, which show texts and pictures."""
+    return (a["month"] >= SOME_ADS and a["ads"] / a["all_ads"] >= MIN_SHARE
+            and a["formats"].get("video", 0) * 2 >= sum(a["formats"].values())
+            and a["shown_on"].get("play", 0) * 10 >= sum(a["shown_on"].values()))
+
+
+def companies(advertisers: Iterable[dict], studios: Iterable[dict], day: str) -> list[tuple[dict, set[int]]]:
+    """The companies to show (records of `joined`), each with the ids of the studios that it is. A studio has "id",
+    "platform", "country", "games" (how many), its "names" and "also": the names of the same company on the other store."""
+    names: dict[str, dict[int, tuple[dict, set[frozenset[str]]]]] = defaultdict(dict)
+    called: Counter = Counter()
     for s in studios:
-        for letters, form in {company(n) for n in s["names"] if n}:
+        called.update((letters, s["platform"]) for letters in {company(n)[0] for n in s["names"] if n})
+        for letters, form in {company(n) for n in (*s["names"], *s["also"]) if n}:
             if len(letters) >= (3 if letters.isascii() else 2):
-                out[letters].append((form, s))
-    return out
+                names[letters].setdefault(s["id"], (s, set()))[1].add(form)
 
+    # An advertiser may have many accounts. Two with the same name and no legal form may be two people.
+    groups = defaultdict(list)
+    for a in advertisers:
+        if (any(company(n)[0] in names for n in (a["name"], a["legal"]) if n)
+                or a["shown_on"].get("play") and a["ads"] / a["all_ads"] >= MIN_SHARE):
+            letters, form = company(a["legal"] or a["name"])
+            groups[(letters, a["country"]) if form else a["id"]].append(a)
+    found, countries = [], defaultdict(set)
+    for accounts in groups.values():
+        a = joined(accounts, day)
+        own = {c for c in {company(n) for x in accounts for n in (x["name"], x["legal"]) if n} if c[0] in names}
+        found.append((a, accounts, own))
+        if a["country"] and (a["ads"] >= SOME_ADS or _play(a)):
+            for letters, _ in own:
+                countries[letters].add(a["country"])
 
-def _same_form(a: frozenset[str], b: frozenset[str]) -> bool:
-    """"Pte. Ltd." and "Ltd." may be one company, "SAS" and "A.S." are not. A Japanese or Korean "kk" calls itself Inc.,
-    Corp. or Co., Ltd. in English."""
-    english = {"kk", "inc", "corp", "ltd"}
-    return a <= b or b <= a or "kk" in a and bool(b & english) or "kk" in b and bool(a & english)
-
-
-def studios_of(advertiser: dict, names: dict[str, list[tuple[frozenset[str], dict]]]) -> set[int]:
-    """The studios that are this advertiser. The same name with the same legal form is the same company. When one of the
-    two names has no legal form ("Voodoo", "VOODOO SAS"), most of the advertiser's ads must be about games too, and it
-    must not be from another country than the studio."""
-    found = set()
-    games = advertiser["ads"] / advertiser["all_ads"] >= MIN_SHARE
-    for letters, form in {company(n) for n in (advertiser["name"], advertiser["legal"]) if n}:
-        for other, s in names.get(letters, ()):
-            elsewhere = s["country"] and advertiser["country"] and s["country"] != advertiser["country"]
-            if _same_form(form, other) if form and other else games and not elsewhere:
-                found.add(s["id"])
-    return found
+    out = defaultdict(lambda: ([], set()))
+    for a, accounts, own in found:
+        ours = {i for letters, form in own for i, (s, forms) in names[letters].items()
+                if _is_studio(a, form, s, forms, countries[letters], called[letters, s["platform"]])}
+        if ours or _advertises_apps(a):
+            letters, form = company(a["legal"] or a["name"])
+            all_accounts, all_ours = out[(letters, a["country"]) if form or ours else a["id"]]
+            all_accounts += accounts
+            all_ours |= ours
+    return [(joined(accounts, day), ours) for accounts, ours in out.values()]
 
 
 def joined(accounts: list[dict], day: str) -> dict:

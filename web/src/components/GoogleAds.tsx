@@ -17,9 +17,9 @@ const plusDays = (day: string, n: number) => new Date(Date.parse(day) + n * DAY)
 export const viewsUntil = (day: string) => plusDays(day, -DELAY);
 
 const short = (n: number) => fmtCompact(n).replace(/\.0(?=\D)/, "");
-/** How often ads were shown. Google gives a range, with "or more" instead of an upper end from 10 million on. */
-export function times(low: number, high: number | null): string {
-  if (high === null) return `${short(low)} or more`;
+/** How often ads were shown. Google gives a range, with "or more" instead of an upper end from 10 million on; `brief`: as "+". */
+export function times(low: number, high: number | null, brief = false): string {
+  if (high === null) return `${short(low)}${brief ? "+" : " or more"}`;
   if (!high) return "–"; // not published yet
   return low ? `${short(low)}–${short(high)}` : `under ${short(high)}`;
 }
@@ -48,6 +48,8 @@ export function GoogleAdRows({ c, first = 30 }: { c: any; first?: number }) {
       </div>
       {(all ? rows : rows.slice(0, first)).map((ad) => {
         const days = daysBetween(ad.first, ad.last) + 1;
+        // Without numbers of views no country comes before the others.
+        const where = ad.n > ad.countries.length ? (ad.views ? `${ad.countries.join(", ")} and ${ad.n - ad.countries.length} more` : `${ad.n} countries`) : ad.countries.join(", ");
         const on = Object.entries<number>(ad.on || {}).sort((a, b) => b[1] - a[1]).map(([k]) => PLACE[k] || k);
         return (
           <div key={ad.id} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5 py-2 border-t border-line">
@@ -55,8 +57,7 @@ export function GoogleAdRows({ c, first = 30 }: { c: any; first?: number }) {
               <div className="text-[13px] flex flex-wrap items-center gap-x-2 gap-y-1"><Badge tone="accent">{FORMAT[ad.format] || ad.format}</Badge>{ad.views ? <b className="font-medium">shown {times(ad.views[0], ad.views[1])} times</b> : <span className="text-ink-2">views from {plusDays(ad.first, DELAY)} on</span>}</div>
               <div className="text-[12px] text-ink-2 mt-0.5">
                 {runs(ad, c.day) ? `runs since ${fmtDate(ad.first)} (${fmtInt(days)} day${days > 1 ? "s" : ""})` : `${fmtDate(ad.first)} to ${fmtDate(ad.last)}`}
-                {" · "}{ad.countries.join(", ")}{ad.n > ad.countries.length && ` and ${ad.n - ad.countries.length} more`}
-                {on.length > 0 && ` · ${on.join(", ")}`}
+                {" · "}{where}{on.length > 0 && ` · ${on.join(", ")}`}
               </div>
             </div>
             <a href={adUrl(c, ad)} target="_blank" rel="noreferrer noopener" className="text-[13px] px-3 py-1.5 rounded-lg border border-line hover:bg-surface-2 whitespace-nowrap">See the ad ↗</a>

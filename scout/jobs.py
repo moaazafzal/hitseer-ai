@@ -741,7 +741,7 @@ def _snap_due() -> list[str]:
     waiting = {r["term"]: r["fresh"] for r in db.q(
         """SELECT term, checked_at > now() - make_interval(days => %s) AS fresh FROM ad_searches
            WHERE source=%s AND next_check > now()""", (SNAP_AGAIN["ads"], snap.SOURCE))}
-    studios = db.q("""SELECT d.name, d.extra->>'seller_name' AS legal, d.starred OR d.watched AS marked,
+    studios = db.q("""SELECT d.name, coalesce(d.extra->>'seller_name', d.extra->>'legal_name') AS legal, d.starred OR d.watched AS marked,
                              min(a.best_rank) FILTER (WHERE a.best_rank <= 20 AND a.released_at > now() - interval '90 days') AS hit
                       FROM developers d JOIN apps a ON a.developer_id = d.id
                       WHERE a.is_game AND a.platform IN ('ios', 'android') AND a.status = 'active'
@@ -941,47 +941,41 @@ GOOGLE_HISTORY = 60  # weekly reads whose number of running ads is kept
 
 
 def _google_studios() -> list[dict]:
-    """Studios with games and the names their company may advertise under: the store account, the seller on the App Store
-    (the legal name) and those of the account that has most of their games on the other store."""
-    studios = {r["id"]: r for r in db.q("""SELECT id, country, ARRAY[name, extra->>'seller_name'] AS names FROM developers
-                                           WHERE platform IN ('ios', 'android') AND game_count > 0""")}
-    own = {i: s["names"] for i, s in studios.items()}
+    """Studios with games and the names their company may advertise under: the store account and the legal name (the seller
+    on the App Store, the verified name on Google Play), and those of the account that has most of their games on the other
+    store. That account's address also tells the country of an App Store account, which has none."""
+    studios = {r["id"]: {**r, "also": []} for r in db.q(
+        """SELECT id, platform, country, game_count AS games, ARRAY[name, coalesce(extra->>'seller_name', extra->>'legal_name')] AS names
+           FROM developers WHERE platform IN ('ios', 'android') AND game_count > 0""")}
+    own = {i: s["country"] for i, s in studios.items()}
     for r in db.q("""SELECT id, other FROM (SELECT a.developer_id AS id, c.developer_id AS other, count(*) AS n,
                                                    sum(count(*)) OVER (PARTITION BY a.developer_id) AS of
                                             FROM apps a JOIN apps c ON c.id = a.counterpart_id
                                             WHERE a.is_game AND c.developer_id IS NOT NULL GROUP BY 1, 2) x WHERE n * 2 > of"""):
-        if r["id"] in studios and r["other"] in own:
-            studios[r["id"]] = {**studios[r["id"]], "names": [*own[r["id"]], *own[r["other"]]]}
+        if r["id"] in studios and r["other"] in studios:
+            s = studios[r["id"]]
+            s["also"], s["country"] = studios[r["other"]]["names"], s["country"] or own[r["other"]]
     return list(studios.values())
 
 
 def _google_row(a: dict, day: str) -> dict:
     return {"id": a["id"], "name": a["name"] or a["legal"] or a["id"], "legal_name": a["legal"], "country": a["country"], "day": day,
-            **{k: a[k] for k in ("ads", "running", "month", "new")}, "new_before": a["before"],
+            **{k: a[k] for k in ("ads", "all_ads", "running", "month", "new")}, "new_before": a["before"],
             "views_min": a["views"][0], "views_max": a["views"][1], "play_views": a["shown_on"].get("play", 0),
             "first_day": a["first"], "last_day": a["last"],
             **{k: db.j(a[k]) for k in ("formats", "shown_on", "countries", "months", "top", "accounts")}, "history": db.j({day: a["running"]})}
 
 
-@job("google_ads", {"trigger": "interval", "hours": 1},
+@job("google_ads", {"trigger": "interval", "hours": 6},
      "Ads on Google by studio: matches the weekly read of Google's Ads Transparency Center files (EEA and Turkey, last 12 "
      "months) with the studios.", group="analyze", stale_after_h=24 * 8)
 def google_ads_job() -> dict:
     if not config.GOOGLE_ADS_FILE or not Path(config.GOOGLE_ADS_FILE).exists():
         return {"skipped": True, "reason": "no read of Google's files here (SCOUT_GOOGLE_ADS_FILE)"}
     meta, advertisers = google_ads.load(config.GOOGLE_ADS_FILE)
-    names = google_ads.by_name(_google_studios())
-    companies, studios = defaultdict(list), defaultdict(set)
-    for a in advertisers:
-        ours = google_ads.studios_of(a, names)
-        if ours or a["month"] and a["shown_on"].get("play") and a["ads"] / a["all_ads"] >= google_ads.MIN_SHARE:
-            key = google_ads.company(a["legal"] or a["name"])[0] or a["id"], a["country"]
-            companies[key].append(a)
-            studios[key] |= ours
-    rows, links = [], []
-    for key, accounts in companies.items():
-        rows.append(_google_row(google_ads.joined(accounts, meta["day"]), meta["day"]))
-        links += [(rows[-1]["id"], s) for s in studios[key]]
+    companies = google_ads.companies(advertisers, _google_studios(), meta["day"])
+    rows = [_google_row(a, meta["day"]) for a, _ in companies]
+    links = [(a["id"], studio) for a, ours in companies for studio in ours]
     if not rows:
         raise ValueError("the read of Google's files has no company with ads for games")  # keep what we have
     cols = list(rows[0])

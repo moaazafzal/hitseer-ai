@@ -12,9 +12,14 @@ import re
 from datetime import date, datetime, timezone
 from urllib.parse import unquote_plus
 
+from google_play_scraper.constants.element import ElementSpec, ElementSpecs
 from google_play_scraper.features.app import parse_dom
 
+from ..analysis.companies import company
 from ..http import fetch
+
+# "About the developer" on the page: the name that Google verified. The library does not read it.
+ElementSpecs.Detail["developerLegalName"] = ElementSpec(5, [1, 2, 69, 4, 0])
 
 BASE = "https://play.google.com"
 _PKG = re.compile(r"/store/apps/details\?id=([A-Za-z0-9_][A-Za-z0-9_.]*)")
@@ -60,6 +65,8 @@ def details(package: str, gl: str = "us", hl: str = "en") -> dict:
         if kind == "dev":
             dev_numeric = val
             break
+    legal = d.get("developerLegalName")
+    extra = {"numeric_id": dev_numeric, "legal_name": legal if isinstance(legal, str) and company(legal)[1] else None}  # no private people
     return {
         "platform": "android",
         "store_id": package,
@@ -72,7 +79,7 @@ def details(package: str, gl: str = "us", hl: str = "en") -> dict:
             "email": d.get("developerEmail"),
             "address": d.get("developerAddress"),
             "privacy_url": d.get("privacyPolicy"),
-            "extra": {"numeric_id": dev_numeric} if dev_numeric else {},
+            "extra": {k: v for k, v in extra.items() if v},
         },
         "is_game": genre_id.startswith("GAME"),
         "genre": d.get("genre"),

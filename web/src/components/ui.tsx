@@ -170,7 +170,7 @@ export function Delta({ v, invert = false }: { v: number | null | undefined; inv
   if (v === null || v === undefined) return <span className="text-ink-2">–</span>;
   if (v === 0) return <span className="text-ink-2">0</span>;
   const up = invert ? v < 0 : v > 0;
-  return <span className={up ? "text-good" : "text-bad"}>{v > 0 ? "▲" : "▼"} {Math.abs(v)}</span>;
+  return <span className={up ? "text-good" : "text-bad"}>{v > 0 ? "▲" : "▼"} {fmtInt(Math.abs(v))}</span>;
 }
 
 export function Markdown({ text }: { text: string }) {

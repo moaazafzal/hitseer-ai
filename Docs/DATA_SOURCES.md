@@ -13,12 +13,13 @@ last error, requests today, robots blocks) is on the Data health page.
 | `itunes_rss` | App Store charts (top free / paid / grossing per country and genre, 100 max) and "new free / new paid" feeds (about 100 newest per storefront), customer reviews (50 per page) | `itunes.apple.com/{cc}/rss/...` (legacy RSS) | 1 request / s | none | apple_charts_hourly, apple_charts_daily, apple_new_apps, apple_reviews |
 | `itunes_api` | Full metadata in batches of 150 ids, developer portfolios, search | `itunes.apple.com/lookup`, `/search` (documented iTunes Search API, about 20 calls / min allowed) | 1 call / 4 s (15 / min) | none | apple_enrich, apple_discovery, apple_dev_watch, cross_store, Track |
 | `apple_web` | Product page extras: IAP price list, 1-5 star rating counts, preview videos (HLS stream + poster), similar apps, more by developer | `apps.apple.com/{cc}/app/id{id}` (robots.txt allows `/{cc}/app/`) | 1 page / 2 s, robots | none | apple_pages (charted / watched games, 90 per run) |
-| `play_web` | Listing details: exact install counter, ratings, histogram, IAP range, ads flag, developer contact, updated date, screenshots, video; category, games home and studio pages for discovery | `play.google.com/store/apps/details`, `/store/apps/category/*`, `/store/games`, `/store/apps/dev(eloper)` | 1 page / 2 s, robots | none | play_refresh, play_discovery, play_seed_lists, play_dev_watch |
+| `play_web` | Listing details: exact install counter, ratings, histogram, IAP range, ads flag, developer contact and the company name that Google verified, updated date, screenshots, video; category, games home and studio pages for discovery | `play.google.com/store/apps/details`, `/store/apps/category/*`, `/store/games`, `/store/apps/dev(eloper)` | 1 page / 2 s, robots | none | play_refresh, play_discovery, play_seed_lists, play_dev_watch |
 | `steam_store` | Featured lists (new, top sellers, coming soon, specials), appdetails | `store.steampowered.com/api/featuredcategories`, `/api/appdetails` | 1 request / 1.6 s (about 190 per 5 min; Steam allows about 200), robots | none | steam_daily |
 | `steam_api` | Most played; weekly top 100 sellers (games only); full catalog (incremental) | `api.steampowered.com/ISteamChartsService/GetMostPlayedGames`, `IStoreTopSellersService/GetWeeklyTopSellers`, `IStoreService/GetAppList` | 1 / s | catalog needs `SCOUT_STEAM_API_KEY` | steam_daily, steam_catalog |
 | `steamspy` | Owner ranges, CCU, playtime (estimates, labelled as such) | `steamspy.com/api.php` | 1 / 1.2 s, robots | none | steam_daily |
 | `app_ads_txt` | Developers' app-ads.txt files (IAB standard, public by design) for publisher detection | `https://{domain}/app-ads.txt` | 1 / 0.5 s overall, robots, per-host breaker | none | app_ads_txt (500 domains a day) |
 | `snap_api` | Snapchat Ads Gallery: every ad shown on Snapchat in the EU and Turkey in the last 12 months, with who paid, first day, views per country, video or picture, playable, and the App Store id and Play package it advertises | `POST adsapi.snapchat.com/v1/ads_library/ads/search` ([documented](https://developers.snap.com/marketing-api/Ads-Gallery-Api/using-the-api) as open to third parties without a token; kept because of the EU Digital Services Act) | 1 request / 1.5 s (no limit documented) | none | snap_ads |
+| `google_ads` | Google Ads Transparency Center: every ad Google showed in the EEA and Turkey in the last 12 months (Google Play, YouTube, Search, Maps, Shopping, other apps and sites), with advertiser, format, topic, first and last day per country and, 90 days later, how often and where it was shown. No ad text, picture or app name | [Data files](https://storage.googleapis.com/ads-transparency-center/api-data/README.txt) at `storage.googleapis.com/ads-transparency-center/api-data/creative-stats/`, for free download without a login (EU Digital Services Act): 2,500 files, 426 GB | once a week, 4 files at a time, streamed, nothing stored | none | workflow `google-ads`, then job google_ads |
 | `meta_api` | Meta Ad Library API: ads delivered in the EU/UK for watched games | `graph.facebook.com/{v}/ads_archive` | 1 / 1.5 s | `SCOUT_META_ACCESS_TOKEN` (free; identity confirmation) | ads_import |
 | `exodus` | εxodus Privacy tracker reports for Play packages, tracker catalogue | `reports.exodus-privacy.eu.org/api/search/{pkg}/details`, `/api/trackers` | 1 / s | `SCOUT_EXODUS_TOKEN` (free account) | exodus_trackers (150 a day) |
 | AdScope DB | The studio's own ad collector (Aqua-Games/ads-scraper), read-only import with its provenance | local Postgres `adscope` | — | local | ads_import |
@@ -34,14 +35,15 @@ last error, requests today, robots blocks) is on the Data health page.
 | Google Play search (`/store/search`), reviews (`/store/getreviews`), the `/_/` batchexecute RPC used by scraper libraries for search, reviews, top charts and similar lists | Disallowed by play.google.com/robots.txt; Google's terms forbid automated access against robots.txt. Consequence: no Play top charts, no Play review texts, no Play search. Android momentum is measured with exact install gains instead. A live test checks that `/store/search` is still disallowed |
 | facebook.com/ads/library web pages | Disallowed by robots.txt; the official Ad Library API is used instead (token) |
 | TikTok ad library and Creative Center | Disallowed for automation by robots.txt. The official way is TikTok's [Commercial Content API](https://developers.tiktok.com/products/commercial-content-api) (ads shown in the EU): free, but the owner would have to apply for a key |
-| Google Ads Transparency Center | The official copy for programs is the public BigQuery dataset `google_ads_transparency_center`, which needs a Google Cloud login; possible later with the owner's yes |
+| The pages of Google's Ads Transparency Center, for ad pictures, videos and the advertised app | Google publishes them for people only, the files for programs leave them out. AppsXray has a browser extension that records these pages while its users look at them; we link every ad to its page instead. The BigQuery copy of the files (`google_ads_transparency_center`) has the same fields and needs a Google Cloud login |
+| AppsXray's ad library | Another service's collection: its robots.txt shuts out programs. Its numbers come from the same files of Google as ours |
 | Apple Ad Repository (App Store ads in the EU) | Apple documents an API, but robots.txt on its host disallows everything |
 | AppLovin, Mintegral, Unity Ads, ironSource, Moloco creative libraries | Not public |
 | Paid market data (Sensor Tower, data.ai, AppMagic, AppBird itself) | Costs money; bulk-copying another service's data is not allowed |
 | iOS app binaries | FairPlay-encrypted; decrypting needs a jailbroken device and breaks Apple's terms |
 | Download / revenue estimate models | Would be invented numbers |
 
-The libraries of Meta, TikTok, Google and Apple are still one click away: the Ads tab of every game and the Ad Library
+The libraries of Meta, TikTok and Apple, and Google's with the pictures, are still one click away: the Ads tab of every game and the Ad Library
 have buttons that open their search pages for a person, filled in where the library allows it (`OtherLibraries` in
 `web/src/components/Ads.tsx`).
 
@@ -67,6 +69,7 @@ have buttons that open their search pages for a person, filled in where the libr
 | app_ads_txt | 11:00 | 500 developer domains a day, each re-checked after 14 days |
 | publishers | 11:45 | evidence + links |
 | snap_ads | every 60 min | Snapchat Ads Gallery, up to 250 studio names per run, see below |
+| google_ads | every 6 h | Matches the weekly read of Google's ads with the studios, see below |
 | ads_import | every 6 h | AdScope + Meta (token) |
 | exodus_trackers | 12:30 | only with `SCOUT_EXODUS_TOKEN` |
 | tag_refresh | 02:30 | re-applies rule tags |
@@ -108,11 +111,37 @@ six-hourly jobs by a whole interval. The worker log lists these times (`interval
 - An ad that names both store listings, or one company advertising both under the same title, also joins a game's iOS
   and Android pages when their ids do not match.
 
+### How the ads on Google are read (`google_ads`)
+
+- **Once a week** the workflow `google-ads` (`python -m scout google-ads FILE`, `google_ads.scan`) streams all of Google's
+  files through a GitHub runner and counts per advertiser. On 2026-12-07: 164.9 million ads of 3.4 million advertisers,
+  426 GB in 16 minutes, 4.7 GB of memory. It keeps one file of 80 MB with the 454,000 advertisers that have ads about
+  games, encrypted in the release `db`. An advertiser's ads are spread over all files, so reading fewer does not help.
+- **Only the topic "Hobbies, Games & Leisure" counts.** 98% of the ads of known game studios are filed there (sample of
+  2026-12-07). It also holds toys, pets, photo books, lotteries and betting.
+- **Views come 90 days late.** Google counts until 90 days before the day of the files, and an ad has no number and no
+  places in its first 90 days. Numbers are ranges ("1,000 to 2,000"), the last one is "10 million or more": we show the
+  sums of the lower and upper ends, and "views from <day> on" where there is no number yet. An ad that was shown in the
+  last 7 days of the files counts as running.
+- **Ads belong to a company, not to a game,** because the files do not name the advertised app. Every 6 hours the job
+  `google_ads` compares the advertisers' names with those of our studios (store name, App Store seller, the name Google
+  Play verified, the same studio's account on the other store):
+  - The same name with the same legal form is the same company ("SayGames LTD", "SAYGAMES Limited").
+  - A name alone proves less: "Ubisoft" is not "UBI Soft Pvt Ltd", and many people are called Muhammad Ali. Then most of
+    the company's ads must be about games, and size, country and Google Play have to fit (`google_ads._is_studio`).
+  - A company's accounts at Google count together when they share name, legal form and country.
+- **Companies that are none of our studios** are listed when they advertise apps: at least 10 ads in the last 30 days, at
+  least half of all their ads about games, half of these videos, and 10% of the views in Google Play. On 2026-12-07: 1,726
+  companies of 2,335 studio accounts and 731 others.
+- **Terms** ([adstransparency.google.com/terms](https://adstransparency.google.com/terms)): the data is for information
+  and research. It may not be sold or monetized, so it has to come out before HitSeer AI ever costs money.
+
 ## Provenance
 
 - Each change event stores its `source` (for example `itunes_lookup`, `play_details`) and time.
 - App Store records carry the storefront they came from (`apps.extra.market`); titles and prices are compared only
   within one storefront.
+- Companies with ads on Google keep the `day` of Google's files and their advertiser ids there.
 - Ad creatives keep `source` (`snap_api`, `adscope`, `meta_api`) and the original id; X-Ray reports keep the input and the extractor
   log; εxodus reports link to the public report.
 - Tags keep their source (`rule`, `store`, `ai`, `manual`), publisher links keep every evidence row with its weight.

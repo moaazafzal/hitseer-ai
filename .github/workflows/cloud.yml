@@ -173,7 +173,7 @@ jobs:
         run: gh workflow run next.yml --repo "$GITHUB_REPOSITORY"
 
       - name: Read Google's ads again once a week
-        # google-ads.yml takes about half an hour. After a failed read it starts again the next day.
+        # google-ads.yml takes about 20 minutes. After a failed read it starts again the next day.
         env:
           GH_TOKEN: ${{ github.token }}
         run: |

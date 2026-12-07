@@ -1,13 +1,14 @@
 -- Ads on Google by company (scout/sources/google_ads.py, job google_ads), from the files of Google's Ads Transparency
 -- Center: ads about games shown in the EEA and Turkey in the last 12 months. Kept are companies that are one of our
--- studios, and others whose ads ran in Google Play in the last 30 days, so they advertise an app.
+-- studios, and others that advertise apps: several ads in the last 30 days, mostly videos, that reach Google Play.
 CREATE TABLE google_advertisers (
     id           text PRIMARY KEY,       -- AR and 20 digits, as in the links to Google; the smallest of its accounts
     name         text NOT NULL,          -- as Google shows it
     legal_name   text,                   -- only when it differs
     country      text,                   -- ISO2
     day          date NOT NULL,          -- of Google's data; the counts below look back from here
-    ads          integer NOT NULL,       -- ads of the last 12 months
+    ads          integer NOT NULL,       -- ads of the last 12 months about games and hobbies, as all counts below
+    all_ads      integer NOT NULL,       -- and with those about other topics
     running      integer NOT NULL,       -- shown in the last 7 days
     month        integer NOT NULL,       -- shown in the last 30 days
     new          integer NOT NULL,       -- first shown in the last 30 days
@@ -27,7 +28,7 @@ CREATE TABLE google_advertisers (
 );
 CREATE INDEX google_advertisers_running ON google_advertisers (running DESC);
 
--- Which studio accounts an advertiser is, by company name (google_ads.studios_of).
+-- Which studio accounts an advertiser is, by company name (google_ads.companies).
 CREATE TABLE google_advertiser_studios (
     advertiser_id  text NOT NULL REFERENCES google_advertisers(id) ON DELETE CASCADE,
     developer_id   bigint NOT NULL REFERENCES developers(id) ON DELETE CASCADE,

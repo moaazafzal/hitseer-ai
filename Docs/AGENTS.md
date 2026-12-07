@@ -88,24 +88,25 @@ The share picture's game symbols come from `web/art/pictograms.png` (a ChatGPT s
 | `scout/config.py` | All settings (env / `.env`), defaults documented in `.env.example` |
 | `scout/db.py` | Connection pool, `q/q1/val/x` helpers, file migrations (`scout/migrations/NNN_*.sql`) |
 | `scout/http.py` | Polite HTTP: per-source pacing, robots.txt cache, retries, circuit breaker (per host for app-ads.txt) |
-| `scout/sources/` | Store adapters returning normalised records: `apple.py` (RSS, Lookup, reviews, web page), `play.py` (details, category, dev pages), `steam.py`, `appads.py` (app-ads.txt), `snap.py` (Snapchat Ads Gallery: search names, paging, one row per video and game), `ads.py` (AdScope, Meta Ad Library, εxodus) |
+| `scout/sources/` | Store adapters returning normalised records: `apple.py` (RSS, Lookup, reviews, web page), `play.py` (details, category, dev pages), `steam.py`, `appads.py` (app-ads.txt), `snap.py` (Snapchat Ads Gallery: search names, paging, one row per video and game), `google_ads.py` (files of Google's Ads Transparency Center: the weekly read, which company is which studio), `ads.py` (AdScope, Meta Ad Library, εxodus) |
 | `scout/ingest.py` | Records into `apps`, `developers`, `app_snapshots`, `app_versions`, `app_events`; change detection |
-| `scout/analysis/` | `tags.py` (rule tags + `TAGS_EXPR`), `publishers.py` (evidence + noisy-OR), `radar.py`, `opportunity.py`, `alerts.py`, `countries.py` |
-| `scout/jobs.py`, `scout/worker.py` | 30 scheduled jobs (APScheduler), one Postgres advisory lock per job, `job_runs` history; `set_deadline` / `_out_of_time` / `_rotating` for time-boxed cloud runs |
+| `scout/analysis/` | `tags.py` (rule tags + `TAGS_EXPR`), `publishers.py` (evidence + noisy-OR), `radar.py`, `opportunity.py`, `alerts.py`, `countries.py`, `companies.py` (company names without their legal form) |
+| `scout/jobs.py`, `scout/worker.py` | 31 scheduled jobs (APScheduler), one Postgres advisory lock per job, `job_runs` history; `set_deadline` / `_out_of_time` / `_rotating` for time-boxed cloud runs |
 | `scout/cloud.py` | Cloud runs: seven collection lanes in parallel threads, due rules from the Mac schedules (`EVERY_RUN`, `ROTATING` cycles, `RUN_EVERY_H` = hours between runs), deadlines (`python -m scout cloud-run`) |
 | `scout/static_export.py` | Data files of the online version (`python -m scout export-static DIR`): columnar indexes, per-game and per-studio bundles, chart runs, saved API answers; never private tables |
 | `scout/queries.py` | Read queries shared by the API and MCP (`_where` = every search filter) |
-| `scout/api/main.py` | FastAPI: auth (session + CSRF, API keys, roles), 79 endpoints, CSV/XLSX export, SPA fallback |
-| `scout/mcp_server.py` | MCP server (mcp SDK 2.x `MCPServer`), 29 read-only tools, `run_sql` as read-only role |
+| `scout/api/main.py` | FastAPI: auth (session + CSRF, API keys, roles), 81 endpoints, CSV/XLSX export, SPA fallback |
+| `scout/mcp_server.py` | MCP server (mcp SDK 2.x `MCPServer`), 31 read-only tools, `run_sql` as read-only role |
 | `scout/ai/` | `provider.py` (headless Claude Code / Ollama, runs stored in `ai_runs`), `tasks.py` (ask, ideas, GDD, art style, AI tags, radar digest) |
 | `scout/xray.py` | X-Ray / Game DNA via the Aqua extractor, εxodus import, SDK categories |
 | `scout/tracking.py` | Track an app by URL/id, refresh one app, App Store search |
 | `scout/remote.py` | Remote access: tunnel address from cloudflared's metrics, launcher build + `firebase deploy` (job `remote_publish`) |
 | `deploy/firebase/` | Old launcher page for remote access (Firebase Hosting); built into `data/firebase/` at deploy. Not used while the online version is live |
-| `deploy/cloud/` | Online version: `db.sh` (restore / save / seed / fetch the encrypted dump in the release `db`, key `SCOUT_DB_KEY`), `firebase.json` (SPA rewrite, headers); the workflow builds `site/` here |
+| `deploy/cloud/` | Online version: `db.sh` (restore / save / seed / fetch the encrypted dump in the release `db`, save-google / fetch-google for the weekly read of Google's ads, key `SCOUT_DB_KEY`), `firebase.json` (SPA rewrite, headers); the workflow builds `site/` here |
 | `.github/workflows/cloud.yml` | The hourly cloud run: job `due` (ends starts that come too early), Postgres in Docker, restore, `cloud-run`, save, `build:static`, `export-static`, Firebase deploy, keep-alive commit after 45 quiet days, job `next` (starts the timer) |
 | `.github/workflows/next.yml` | The timer between two cloud runs: waits 50 minutes in the environment `hourly`, then starts `cloud.yml` |
-| `web/src/` | React 19 + Vite + Tailwind 4 + ECharts 6. `main.tsx` routes (pages lazy-loaded), `components/ui.tsx` shared UI, `components/Chart.tsx`, `components/Video.tsx` (preview player, hls.js on demand), `components/Ads.tsx` (ad cards, detail window, search links to other ad libraries), `pages/*`. `static.ts`: the API answered in the browser from the exported JSON in static builds (`npm run build:static`, flag `STATIC` in `brand.ts`) |
+| `.github/workflows/google-ads.yml` | Reads Google's ads files once a week (about 20 minutes); started by the job `next` of `cloud.yml` when the stored read is a week old, or by hand |
+| `web/src/` | React 19 + Vite + Tailwind 4 + ECharts 6. `main.tsx` routes (pages lazy-loaded), `components/ui.tsx` shared UI, `components/Chart.tsx`, `components/Video.tsx` (preview player, hls.js on demand), `components/Ads.tsx` (ad cards, detail window, search links to other ad libraries), `components/GoogleAds.tsx` (ads on Google: numbers, ads with their links), `pages/*`. `static.ts`: the API answered in the browser from the exported JSON in static builds (`npm run build:static`, flag `STATIC` in `brand.ts`) |
 | `web/public/`, `web/art/` | Icons, app manifest and share picture, copied to the site's root by both builds; the symbol sheet they are drawn from ([Icon](#icon)) |
 | `tests/` | pytest suite (offline + `live` marker), fixtures |
 | `scripts/` | `install-launchd.sh` (worker, server, tunnel), `remote.sh` (Cloudflare quick tunnel), `screenshots.py` (Playwright page check of the full app), `online_check.py` (every page of the online version at 320, 390 and 1280 px, and its icon files), `make_icons.py` (draws the icon files and the share picture) |
@@ -227,6 +228,15 @@ point `SCOUT_DATA_DIR` at a temporary folder so they never touch `data/admin-pas
   come back too, and an `ACTIVE` ad can be past its last day. Growth between two complete reads is the only proof.
   Media links work without their query string; playable pages need it. Greece is `el`. No name may take a whole run: the
   first cloud run was green and stored nothing, because Easybrain's ads filled its 7 minutes (now `SNAP_TURN`).
+- Ads on Google ([DATA_SOURCES.md](DATA_SOURCES.md#how-the-ads-on-google-are-read-google_ads)): the numbers of views end 90
+  days before the files' day, and `views` is null, not 0, for an ad without a number yet. The ids are read from a fixed
+  place in each line; `count` stops the read when Google changes the form. The folder keeps files of older exports:
+  `export` takes the newest set only and fails while Google is writing one. Never link such an ad to a game: the files do
+  not say which one it is for.
+- After a change of `companies.company` or `google_ads._is_studio`, compare the matches before and after on the stored
+  read (`deploy/cloud/db.sh fetch-google FILE`, then `SCOUT_GOOGLE_ADS_FILE=FILE python -m scout job google_ads`) and look
+  at the biggest and at random ones: names that look alike are the weak point. After a change of what `scan` writes, start
+  the workflow `google-ads` once (`gh workflow run google-ads.yml`) before the job needs the new fields.
 - Two views of a game's ads must agree: `queries.ads(app_id=...)` joins the iOS and Android versions in SQL, `gameAds`
   in `web/src/static.ts` joins two bundles in the browser (each ad is stored with one version, iOS first).
 - The Play details page no longer embeds reviews, so Android reviews stay empty (the code path is kept in case

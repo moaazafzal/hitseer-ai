@@ -1,6 +1,6 @@
 # Ads on Google (Docs/DATA_SOURCES.md): reads the data files of Google's Ads Transparency Center, about 430 GB for free
 # download, without storing them, and keeps the advertisers of games as one small encrypted file in the release "db".
-# Every update (cloud.yml) matches that file with the studios, and starts this workflow when the file is a week old.
+# The updates (cloud.yml) match that file with the studios and start this workflow when the file is a week old.
 name: google-ads
 
 on:

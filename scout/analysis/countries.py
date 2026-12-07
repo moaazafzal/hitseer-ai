@@ -6,7 +6,7 @@ import re
 NAMES = {
     "afghanistan": "AF", "albania": "AL", "algeria": "DZ", "andorra": "AD", "angola": "AO", "argentina": "AR",
     "armenia": "AM", "australia": "AU", "austria": "AT", "azerbaijan": "AZ", "bahrain": "BH", "bangladesh": "BD",
-    "belarus": "BY", "belgium": "BE", "bolivia": "BO", "bosnia and herzegovina": "BA", "brazil": "BR",
+    "belarus": "BY", "belgium": "BE", "bolivia": "BO", "bosnia and herzegovina": "BA", "bosnia & herzegovina": "BA", "brazil": "BR",
     "brasil": "BR", "bulgaria": "BG", "cambodia": "KH", "cameroon": "CM", "canada": "CA", "chile": "CL",
     "china": "CN", "people's republic of china": "CN", "colombia": "CO", "costa rica": "CR", "croatia": "HR",
     "cyprus": "CY", "czech republic": "CZ", "czechia": "CZ", "denmark": "DK", "dominican republic": "DO",
@@ -33,12 +33,16 @@ NAMES = {
     "seychelles": "SC", "british virgin islands": "VG", "cayman islands": "KY", "gibraltar": "GI",
     "isle of man": "IM", "jersey": "JE", "guernsey": "GG", "liechtenstein": "LI", "bermuda": "BM",
 }
+FIRST = {"대한민국": "KR", "中国": "CN"}  # Google Play begins these addresses with the country, in its own language
 US_STATE = re.compile(r",\s*(?:AL|AK|AZ|AR|CA|CO|CT|DE|FL|GA|HI|ID|IL|IN|IA|KS|KY|LA|ME|MD|MA|MI|MN|MS|MO|MT|NE|NV|NH|NJ|NM|NY|NC|ND|OH|OK|OR|PA|RI|SC|SD|TN|TX|UT|VT|VA|WA|WV|WI|WY)\s+\d{5}")
 
 
 def country_from_address(address: str | None) -> str | None:
     if not address:
         return None
+    for name, code in FIRST.items():
+        if address.lstrip().startswith(name):
+            return code
     lines = [ln.strip().strip(",. ").lower() for ln in re.split(r"[\n\r]+", address) if ln.strip()]
     for ln in reversed(lines):
         if ln in NAMES:

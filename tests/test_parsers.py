@@ -1,6 +1,7 @@
 """Source adapters: parse saved responses (no network)."""
 from __future__ import annotations
 
+import json
 from datetime import date
 
 import pytest
@@ -138,6 +139,7 @@ def test_play_details_maps_parse_dom(monkeypatch):
         "categories": [{"name": "Puzzle"}, {"name": "Casual"}, {"name": "Stylized"}],
         "updated": 1764756000, "version": "Varies with device", "developerId": "Example+Studio",
         "developer": "Example Studio", "developerEmail": "s@example-studio.com", "developerAddress": "1 Main St\nBerlin\nGermany",
+        "developerLegalName": "BOLT ENTERTAINMENT LTD",
         "free": True, "price": 0, "currency": "USD", "offersIAP": True, "containsAds": True, "inAppProductPrice": "$0.99 - $9.99",
         "released": "Nov 1, 2026", "score": 4.4, "ratings": 1000, "reviews": 50, "histogram": [10, 0, 20, 70, 900],
         "minInstalls": 50000, "realInstalls": 73210, "installs": "50,000+", "screenshots": ["s"] * 20,
@@ -149,12 +151,23 @@ def test_play_details_maps_parse_dom(monkeypatch):
     assert r["is_game"] is True and r["genre_id"] == "GAME_PUZZLE"
     assert r["store_tags"] == ["Casual", "Stylized"]  # genre chip itself removed
     assert r["version"] is None  # "Varies with device" is not a version
-    assert r["developer"]["extra"] == {"numeric_id": "123456789"}
+    assert r["developer"]["extra"] == {"numeric_id": "123456789", "legal_name": "BOLT ENTERTAINMENT LTD"}
     assert r["installs_exact"] == 73210 and r["installs_min"] == 50000
     assert r["histogram"] == [10, 0, 20, 70, 900]
     assert len(r["screenshots"]) == 12
     assert r["related"] == ["com.other.game"]
     assert r["released_at"] == date(2026, 11, 1)
+
+
+@pytest.mark.parametrize("name, kept", [("Supercell Oy", "Supercell Oy"), ("Erika Mustermann", None), (None, None)])
+def test_play_verified_name_of_companies_only(monkeypatch, name, kept):
+    data = [None, [None, None, [None] * 70]]
+    data[1][2][0], data[1][2][69] = ["Bolt Sort Factory"], [None, ["s@example-studio.com"], None, None, [name, ["s@example-studio.com"], ["1 Main St"], "+10000000"]]
+    html = f"<script>AF_initDataCallback({{key: 'ds:5', hash: '1', data:{json.dumps(data)}, sideChannel: {{}}}});</script>"
+    monkeypatch.setattr(play, "fetch", lambda url, source, **kw: FakeResponse(text=html))
+    r = play.details("com.example.boltsort")
+    assert r["title"] == "Bolt Sort Factory" and r["developer"]["address"] == "1 Main St"
+    assert r["developer"]["extra"].get("legal_name") == kept and "+10000000" not in str(r)  # no phone numbers
 
 
 def test_play_details_unparsed_page_raises(monkeypatch):
@@ -247,6 +260,10 @@ def test_steam_release_dates(text, expected):
     ("Rue de Rivoli 1\n75001 Paris\nFrance", "FR"),
     ("Example Ltd, 10 High St, London, United Kingdom", "GB"),
     ("1 Infinite Loop, Cupertino, CA 95014", "US"),
+    ("대한민국 13557 경기도 성남시\n분당구 느티로 2", "KR"),
+    ("中国\n福建省厦门市\n邮政编码: 361000", "CN"),
+    ("여수울로 51번길\n중원구, 성남시, 경기도 13434\nSouth Korea", "KR"),
+    ("Bosnia & Herzegovina", "BA"),
     ("Somewhere without a country", None),
     (None, None),
 ])

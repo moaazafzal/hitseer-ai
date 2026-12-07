@@ -187,6 +187,8 @@ function GameAds({ a }: { a: any }) {
   const q = useApi<any>(a.ads_count ? `/api/ads?app_id=${a.id}&sort=${sort}&limit=${limit}&offset=${offset}` : null);
   const mobile = a.platform !== "steam";
   const dev = a.developer_info;
+  const noSnapchat = mobile && !a.ads_views && <Card title="Snapchat"><NoSnapchatAds check={a.ad_check} /></Card>;
+  const onGoogle = a.google_ads?.length > 0; // what was found comes first
   return (
     <div className="space-y-4">
       {a.ads_count > 0 && (
@@ -206,8 +208,9 @@ function GameAds({ a }: { a: any }) {
           )}
         </Card>
       )}
-      {mobile && !a.ads_views && <Card title="Snapchat"><NoSnapchatAds check={a.ad_check} /></Card>}
+      {!onGoogle && noSnapchat}
       {mobile && dev && <GoogleAds companies={a.google_ads || []} day={a.google_day} studio={dev.name} />}
+      {onGoogle && noSnapchat}
       <Card title="Look on the other networks">
         <div className="text-[13px] text-ink-2 mb-1">Each button opens an ad library in a new tab, with the search filled in where the library allows it.</div>
         <OtherLibraries title={a.title} studio={a.ad_check?.names?.[0] || dev?.name} google={!a.google_ads?.length} />
@@ -243,9 +246,9 @@ export function AppDetail() {
         <AddToList appId={a.id} />
         {!STATIC && <Button onClick={() => refresh.mutate()} disabled={refresh.isPending}>{refresh.isPending ? "Refreshing…" : "Refresh now"}</Button>}
       </>}>
-      <div className="grid grid-cols-2 md:grid-cols-6 gap-3">
+      <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-6 gap-3">
         <Card><div className="pt-3 text-[12px] text-ink-2">Rating</div><div className="text-[20px] font-semibold">{a.rating ? `${Number(a.rating).toFixed(2)} ★` : "–"}</div><div className="text-[12px] text-ink-2">{fmtInt(a.rating_count)} ratings</div></Card>
-        <Card><div className="pt-3 text-[12px] text-ink-2">Installs</div><div className="text-[20px] font-semibold">{a.installs_exact ? fmtInt(a.installs_exact) : a.installs_label || "–"}</div><div className="text-[12px] text-ink-2">{a.platform === "ios" ? "Apple publishes none" : a.platform === "steam" ? "SteamSpy range" : "exact store counter"}</div></Card>
+        <Card><div className="pt-3 text-[12px] text-ink-2">Installs</div><div className={`font-semibold ${a.installs_exact >= 1e9 ? "text-[14px] min-[360px]:text-[17px]" : a.installs_exact >= 1e8 ? "text-[17px] sm:text-[20px]" : "text-[20px]"}`}>{a.installs_exact ? fmtInt(a.installs_exact) : a.installs_label || "–"}</div><div className="text-[12px] text-ink-2">{a.platform === "ios" ? "Apple publishes none" : a.platform === "steam" ? "SteamSpy range" : "exact store counter"}</div></Card>
         <Card><div className="pt-3 text-[12px] text-ink-2">Best chart rank</div><div className="text-[20px] font-semibold">{a.best_rank ? `#${a.best_rank}` : "–"}</div><div className="text-[12px] text-ink-2">{a.last_chart_at ? `seen ${ago(a.last_chart_at)}` : "not charting"}</div></Card>
         <Card><div className="pt-3 text-[12px] text-ink-2">Released</div><div className="text-[17px] sm:text-[20px] font-semibold whitespace-nowrap">{fmtDate(a.released_at)}</div><div className="text-[12px] text-ink-2">first seen {fmtDate(a.first_seen_at)}</div></Card>
         <Card><div className="pt-3 text-[12px] text-ink-2">Last update</div><div className="text-[17px] sm:text-[20px] font-semibold whitespace-nowrap">{fmtDate(a.store_updated_at)}</div><div className="text-[12px] text-ink-2">v{a.version || "?"}</div></Card>

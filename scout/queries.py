@@ -573,7 +573,7 @@ def ad_checks(developer_ids: list[int] | None = None) -> dict[int, dict]:
     its publisher, the time of the oldest search (None while a name waits for its first one), the ads these companies
     have there and whether every one was read."""
     from .sources import snap
-    studios = db.q("""SELECT d.id, d.name, d.extra->>'seller_name' AS legal, p.name AS publisher, p.account_names
+    studios = db.q("""SELECT d.id, d.name, coalesce(d.extra->>'seller_name', d.extra->>'legal_name') AS legal, p.name AS publisher, p.account_names
                       FROM developers d LEFT JOIN publishers p ON p.id = d.publisher_id
                       WHERE %s::bigint[] IS NULL OR d.id = ANY(%s)""", (developer_ids, developer_ids))
     known = publisher_ad_names()

@@ -16,6 +16,7 @@ import pytest
 
 from conftest import FakeResponse, android_record, ios_record
 from scout import config, db, http as scout_http, ingest, mcp_server, queries, static_export
+from scout.analysis.companies import company
 from scout.http import HttpError
 from scout.jobs import run_job
 from scout.sources import google_ads
@@ -64,31 +65,89 @@ def records(rows: list[bytes]) -> dict[str, dict]:
     ("Supercell Oy", "supercell", {"oy"}), ("VOODOO S.A.S.", "voodoo", {"sas"}), ("Acme B V", "acme", {"bv"}),
     ("Tripledot Studios Pte. Ltd.", "tripledotstudios", {"pte", "ltd"}), ("Wolves Yazılım Limited Şirketi", "wolvesyazilim", {"ltd"}),
     ("Dream Games Oyun A.Ş.", "dreamgamesoyun", {"as"}), ("Realms Distribution sp. z o. o.", "realmsdistribution", {"spzoo"}),
+    ("Bohemia s. r.o.", "bohemia", {"sro"}), ("Ribs Games UG (haftungsbeschränkt)", "ribsgames", {"ug"}), ("Ribs Games UG haftungsbeschraenkt", "ribsgames", {"ug"}),
     ("株式会社サイゲームス", "サイゲームス", {"kk"}), ("(주)키글", "키글", {"kk"}), ("上海米哈游有限公司", "上海米哈游", {"ltd"}),
+    ("CÔNG TY TNHH MTV Rainbow", "rainbow", {"ltd"}), ("CÔNG TY CỔ PHẦN Rainbow", "rainbow", {"jsc"}), ("Rainbow Joint Stock Company", "rainbow", {"jsc"}),
+    ("UAB Acme", "acme", {"uab"}), ("Acme, UAB", "acme", {"uab"}), ("SAS Institute Inc.", "sasinstitute", {"inc"}), ("ТОВ Акме", "акме", {"tov"}),
     ("Fun.com", "fundotcom", set()), ("Funcom", "funcom", set()), ("Bits & Pieces Co., Ltd.", "bitsandpieces", {"ltd"}),
     ("Limited", "limited", set()), ("Infinity Studio (PK)", "infinitystudio", set()), (None, "", set()),
 ])
 def test_company_names(name, letters, form):
-    assert google_ads.company(name) == (letters, frozenset(form))
+    assert company(name) == (letters, frozenset(form))
 
 
-@pytest.mark.parametrize("advertiser, studio, same", [
-    ({"name": "Say Games LTD."}, {"names": ["SayGames Limited"]}, True),
-    ({"name": "Loop Games SAS"}, {"names": ["Loop Games A.S."]}, False),  # two companies with one name
-    ({"name": "Acme Ltd", "country": "HK"}, {"names": ["Acme Pte. Ltd."], "country": "SG"}, True),
-    ({"name": "Voodoo SAS"}, {"names": ["Voodoo"]}, True),
-    ({"name": "Voodoo SAS", "all_ads": 100}, {"names": ["Voodoo"]}, False),  # mostly other ads: probably another Voodoo
-    ({"name": "Lucky Games", "country": "US"}, {"names": ["Lucky Games"], "country": "TR"}, False),
-    ({"name": "Lucky Games", "country": None}, {"names": ["Lucky Games"], "country": "TR"}, True),
-    ({"name": "Nine", "legal": "Nine Dots Studio Inc."}, {"names": ["Nine Dots Studio, Inc"]}, True),
-    ({"name": "Cygames, Inc."}, {"names": ["株式会社Cygames"]}, True),
+def advertiser(n: int = 1, play: int = 50, video: int = 100, **changes) -> dict:
+    """A record of the weekly read. `play`: percent of the views in Google Play, `video`: percent of the ads."""
+    a = {"id": ar(n), "name": "Acme", "legal": None, "country": "FR", "ads": 20, "all_ads": 20, "new": 0, "before": 0, "views": [1000, 2000],
+         "first": ago(99), "last": ago(0), "countries": {"DE": 1}, "months": {}, "top": [], **changes}
+    return {**{"all_ads": a["ads"], "running": a["ads"], "month": a["ads"], "formats": {"video": video, "text": 100 - video},
+               "shown_on": {"play": play * 1000, "youtube": (100 - play) * 1000}}, **a, "all_ads": changes.get("all_ads", a["ads"])}
+
+
+def found(advertisers: list[dict], *studios: dict) -> dict[str, set[int]]:
+    """The companies to show, by id, with their studios (numbered from 1)."""
+    studios = [{"id": i, "platform": "ios", "country": None, "games": 1, "also": [], **s} for i, s in enumerate(studios, 1)]
+    return {a["id"]: ours for a, ours in google_ads.companies(advertisers, studios, DAY.isoformat())}
+
+
+@pytest.mark.parametrize("a, studio, same", [
+    # The same name and legal form: the same company, however few its ads and wherever it is.
+    ({"name": "Say Games LTD.", "ads": 1, "all_ads": 50, "play": 0}, {"names": ["SayGames Limited"]}, True),
+    ({"name": "Acme Ltd", "country": "HK", "ads": 1}, {"names": ["Acme Pte. Ltd."], "country": "SG"}, True),
+    ({"name": "Nine", "legal": "Nine Dots Inc.", "ads": 1}, {"names": ["Nine Dots, Inc"]}, True),
+    ({"name": "Cygames, Inc.", "ads": 1}, {"names": ["株式会社Cygames"]}, True),
+    ({"name": "Acme Ltd", "ads": 1}, {"names": ["Bolt Fun"], "also": ["Acme Limited"]}, True),  # its account on the other store
     ({"name": "JJ Ltd"}, {"names": ["JJ Ltd"]}, False),  # too short to mean one company
     ({"name": "Other Ltd"}, {"names": ["SayGames Ltd", None]}, False),
+    # Another legal form: a group of companies when it is large, otherwise two that share a name.
+    ({"name": "Acme SAS"}, {"names": ["Acme A.S."]}, True),
+    ({"name": "Acme SAS", "play": 0}, {"names": ["Acme A.S."]}, False),
+    ({"name": "Acme SAS", "play": 0, "ads": 100}, {"names": ["Acme A.S."], "games": 10}, True),
+    ({"name": "Acme SAS", "ads": 9}, {"names": ["Acme A.S."]}, False),
+    ({"name": "Acme SAS", "ads": 9}, {"names": ["Acme", "Acme A.S."]}, False),  # its display name does not change that
+    # One of them without a legal form.
+    ({"name": "Acme SAS", "country": "US"}, {"names": ["Acme"], "country": "NL"}, True),
+    ({"name": "Acme SAS", "country": "US", "play": 0}, {"names": ["Acme"], "country": "NL"}, False),
+    ({"name": "Acme SAS", "play": 0}, {"names": ["Acme"]}, True),
+    ({"name": "Acme SAS", "play": 0, "ads": 9}, {"names": ["Acme"]}, False),
+    ({"name": "Acme SAS", "all_ads": 100}, {"names": ["Acme"]}, False),  # mostly other ads: probably another Acme
+    ({"name": "Ubisoft", "ads": 7000}, {"names": ["UBI Soft Pvt Ltd"]}, False),  # a French company is no "Pvt"
+    ({"name": "Acme", "country": "IN"}, {"names": ["Acme Pvt Ltd"]}, True),
+    # Both without one: may be two people.
+    ({}, {"names": ["Acme"]}, True),
+    ({"play": 0}, {"names": ["Acme"]}, False),
+    ({"play": 0, "ads": 100}, {"names": ["Acme"]}, True),
+    ({"country": "US"}, {"names": ["Acme"], "country": "TR"}, False),
 ])
-def test_which_studio_an_advertiser_is(advertiser, studio, same):
-    names = google_ads.by_name([{"id": 7, "country": None, **studio}])
-    found = google_ads.studios_of({"legal": None, "country": "CY", "ads": 10, "all_ads": 10, **advertiser}, names)
-    assert found == ({7} if same else set())
+def test_which_studio_a_company_is(a, studio, same):
+    assert found([advertiser(**{"video": 0, **a})], studio) == ({ar(1): {1}} if same else {})  # with texts only: not shown when unknown
+
+
+def test_a_common_name_proves_nothing():
+    here, there = advertiser(1), advertiser(2, country="PK")
+    few = advertiser(3, country="VN", ads=1, play=0)
+    person = {"names": ["Acme"]}
+    assert found([here, few], person)[ar(1)] == {1}
+    assert found([here, there], person) == {ar(1): set(), ar(2): set()}  # two countries
+    assert found([here, there], {**person, "country": "PK"}) == {ar(1): set(), ar(2): {1}}
+    assert found([here], person, person) == {ar(1): set()}  # two accounts of one store
+    assert found([here], person, {**person, "platform": "android"}) == {ar(1): {1, 2}}
+
+
+def test_the_accounts_of_a_company_count_together():
+    three = [advertiser(n, name=name, ads=4, play=play) for n, name, play in ((7, "Acme SAS", 50), (5, "ACME S.A.S.", 0), (6, "Acme SAS", 0))]
+    [(a, ours)] = google_ads.companies(three, [{"id": 1, "platform": "ios", "country": None, "games": 1, "names": ["Acme A.S."], "also": []}], DAY.isoformat())
+    assert (a["id"], a["ads"], ours) == (ar(5), 12, {1}) and {x["id"] for x in a["accounts"]} == {ar(5), ar(6), ar(7)}
+    # Two people with one name stay two, unless both are the same studio.
+    two = [advertiser(1), advertiser(2)]
+    assert found(two) == {ar(1): set(), ar(2): set()}
+    assert found(two, {"names": ["Acme"]}) == {ar(1): {1}}
+
+
+@pytest.mark.parametrize("a, shown", [
+    ({}, True), ({"video": 40}, False), ({"play": 5}, False), ({"month": 9}, False), ({"all_ads": 50}, False)])
+def test_which_unknown_companies_are_shown(a, shown):
+    assert (ar(1) in found([advertiser(name="Unknown Ltd", **a)])) == shown
 
 
 # ------------------------------------------------------------------------------------------ counting
@@ -234,8 +293,8 @@ def test_lines_of_a_large_file(monkeypatch):
 # ------------------------------------------------------------------------------------------ the job
 @pytest.fixture
 def google(clean, monkeypatch, tmp_path):
-    """A studio with one game on both stores, and a weekly read with its company (two accounts), an unknown company with ads
-    in Google Play, a toy shop and an unknown company without such ads."""
+    """A studio with one game on both stores, and a weekly read with its company (two accounts), an unknown company that
+    advertises apps and a toy shop."""
     path = tmp_path / "google.jsonl.gz"
     monkeypatch.setattr(config, "GOOGLE_ADS_FILE", str(path))
 
@@ -248,8 +307,8 @@ def google(clean, monkeypatch, tmp_path):
     clean.x("DELETE FROM kv WHERE key = 'google_ads'")
     clean.read, clean.rows = read, [
         line(1, by=5, shown=(800_000, 900_000), places=play), line(2, by=5, first=10), line(3, by=3, name="EXAMPLE STUDIO LIMITED", first=40),
-        line(4, by=8, name="Unknown Games Inc", country="US", first=95, places=play, regions=("IT",)), line(5, by=9, name="Toy Shop GmbH"),
-        line(6, by=10, name="Magazine AG", places=play), *[line(7 + i, by=10, name="Magazine AG", topic="News") for i in range(5)]]
+        *[line(40 + i, by=8, name="Unknown Games Inc", country="US", first=95, places=play, regions=("IT",)) for i in range(10)],
+        *[line(50 + i, by=9, name="Toy Shop GmbH", places=play, format="IMAGE") for i in range(10)]]
     read(clean.rows)
     clean.ios, _ = ingest.upsert_app(ios_record(rating_count=500))
     clean.android, _ = ingest.upsert_app(android_record(rating_count=900, developer={"store_dev_id": "ES", "name": "Example Studio Limited"}))
@@ -272,8 +331,16 @@ def test_job_matches_companies_with_studios(google):
     assert {d["id"] for d in c["studios"]} == set(google.studio.values())
     assert [g["id"] for g in c["games"]] == [google.android]  # one game, the listing with more ratings
     other = queries.google_company(ar(8))
-    assert other["studios"] == [] and other["games"] == []  # not a studio of ours, but it advertises in Google Play
-    assert queries.google_company(ar(9)) is None and queries.google_company(ar(10)) is None  # a shop, a magazine
+    assert other["studios"] == [] and other["games"] == [] and other["ads"] == 10  # not a studio of ours
+    assert queries.google_company(ar(9)) is None
+
+
+def test_a_studio_is_found_by_its_verified_name_on_google_play(google):
+    record = android_record(store_id="com.other.app", bundle_id="com.other.app", developer={"store_dev_id": "OT", "name": "Bright Fun", "extra": {"legal_name": "UNKNOWN GAMES INC"}})
+    app, _ = ingest.upsert_app(record)
+    db.x("UPDATE developers SET game_count = 1")
+    run_job("google_ads", "test")
+    assert [c["id"] for c in queries.get_app(app)["google_ads"]] == [ar(8)]
 
 
 def test_a_new_studio_gets_its_ads_with_the_next_run(google):
@@ -282,7 +349,7 @@ def test_a_new_studio_gets_its_ads_with_the_next_run(google):
     db.x("UPDATE developers SET game_count = 1")
     assert queries.get_app(app)["google_ads"] == []
     run_job("google_ads", "test")
-    assert queries.get_app(app)["google_ads"] == [{"id": ar(8), "name": "Unknown Games Inc", "running": 1, "ads": 1, "via": None}]
+    assert queries.get_app(app)["google_ads"] == [{"id": ar(8), "name": "Unknown Games Inc", "running": 10, "ads": 10, "via": None}]
 
 
 def test_the_next_weekly_read(google):
@@ -312,11 +379,11 @@ def test_filters_and_sorts(google):
     run_job("google_ads", "test")
     found = lambda **p: [c["id"] for c in queries.google_companies(p)["items"]]  # noqa: E731
     ours, other = ar(3), ar(8)
-    assert found() == found(sort="new") == found(sort="growth") == found(sort="play") == [ours, other] and found(sort="started") == [other, ours]
+    assert found() == found(sort="play") == found(sort="started") == [other, ours] and found(sort="new") == found(sort="growth") == [ours, other]
     assert found(linked="true") == found(q="bolt sort") == found(q="example studio") == found(country="de") == [ours]
     assert found(days="96") == found(country="IT") == found(q="unknown") == [other] and found(q="100%") == []
     res = queries.google_companies({})
-    assert res["about"]["day"] == "2026-12-07" and res["items"][0]["countries"] == ["DE", "FR"]
+    assert res["about"]["day"] == "2026-12-07" and res["items"][1]["countries"] == ["DE", "FR"]
 
 
 def test_game_and_studio_pages(google):

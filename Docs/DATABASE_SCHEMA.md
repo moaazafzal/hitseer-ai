@@ -9,7 +9,7 @@ Extensions: `pg_trgm` (fuzzy title / studio search). `apps.search` is a generate
 | Table | Key | Holds |
 | --- | --- | --- |
 | `apps` | `id`; unique (`platform`, `store_id`) | One row per store listing (`platform` ios / android / steam). Store fields (title, genre, genres, store_tags, price, currency, is_free, has_iap, iap_range, iap_items jsonb, has_ads, content_rating, released_at, store_updated_at, version, min_os, size_bytes, summary, description, release_notes, icon / header / screenshots / video, languages, rating, rating_count, review_count, histogram int[1..5], installs_min / installs_exact / installs_label); derived fields (`tags`, `offer_tags`, `best_rank`, `last_chart_at`, `counterpart_id` = same game on the other store); collection state (`status` active / removed, `tracked_reasons`, `priority` 1 = watched ... 5 = discovery, `first_seen_at`, `detail_fetched_at`, `page_fetched_at`); `extra` jsonb (`storefront`, `market`, `us_checked`, `lookup_miss`, `page_info`, `similar`, `more_by_developer`, Steam publishers / metacritic, `exodus_checked_at`) |
-| `developers` | `id`; unique (`platform`, `store_dev_id`) | Store accounts: name, website, email, address, phone, `country` + `country_source` (address / manual), privacy_url, `publisher_id` + `publisher_score`, starred, watched, is_game_dev, app / game counts, `extra` (Apple seller name, Play numeric id, `publisher_manual`) |
+| `developers` | `id`; unique (`platform`, `store_dev_id`) | Store accounts: name, website, email, address, phone, `country` + `country_source` (address / manual), privacy_url, `publisher_id` + `publisher_score`, starred, watched, is_game_dev, app / game counts, `extra` (Apple `seller_name`, Play `numeric_id` and `legal_name` of companies, `publisher_manual`) |
 | `publishers` | `id`; unique `slug` | Publisher seeds and additions: domains, `sdk_markers`, `account_names`, hq_country, kind, notes |
 | `publisher_evidence` | `id`; unique (publisher, developer, app, kind, md5(detail)) | Why a studio is linked: `kind` (account_name, sdk, app_ads_manager, app_ads_overlap, privacy_domain, email_domain, website_domain, transfer, ad_account, manual), `detail` jsonb, `weight` |
 | `app_snapshots` | (`app_id`, `day`) | Daily metrics: rating, rating_count, review_count, installs_min, installs_exact, price, version, `metrics` jsonb (histogram, SteamSpy owners / CCU) |
@@ -24,6 +24,8 @@ Extensions: `pg_trgm` (fuzzy title / studio search). `apps.search` is a generate
 | `xray_sdks` | (`report_id`, `sdk`) | SDKs per report: category, evidence[] |
 | `ad_creatives` | `id`; unique (`source`, `source_ad_id`) | Ads: app_id (linked by store id, bundle or package), network, advertiser, format (video / image / lens), countries, platforms, first / last seen, media / thumb / landing URLs, title, body, `raw`. Snapchat (`snap_api`): one row per video and game, with `impressions` (views in the EU and Turkey), `impressions_gain` since `gain_since` (the check before), `ads` that use the video, `status` (active = not paused / stopped), `playable_url`; `raw.seen` = views per check. `found_at` = first import, `fetched_at` = last refresh |
 | `ad_searches` | (`source`, `term`) | Advertiser names searched in an ad library: checked_at, next_check, ads `found` and `matched` to tracked games, `complete` (every ad was read), error |
+| `google_advertisers` | `id` (Google's advertiser id, the smallest of the company's accounts) | Companies with ads about games on Google, from the weekly read: name, legal_name, country, `day` of the files, ads (and `all_ads` with other topics), running (last 7 days), month, new and new_before (30 days each), views_min / views_max (until 90 days before `day`; max null = no upper end, 0 = no number yet), play_views, first / last day; jsonb: formats, shown_on (places), countries, months (ads started), `top` (the most shown and the newest ads), accounts, history (running ads per weekly read) |
+| `google_advertiser_studios` | (`advertiser_id`, `developer_id`) | Which studio accounts a company is, by name; written new by every run of the job |
 | `discovery_queue` | (`platform`, `store_id`) | Packages and ids waiting to be read: source, priority, attempts, last_try_at, outcome |
 | `radar_days` | `day` | Daily Radar: stats, picks (with reasons), AI `summary` |
 | `opportunities` | `id` | Opportunity Engine rows: computed_at, kind (rising_app, tag_momentum, tag_combo, niche_gap, publisher_focus), key, title, score, evidence |
@@ -46,7 +48,7 @@ Extensions: `pg_trgm` (fuzzy title / studio search). `apps.search` is a generate
 | --- | --- |
 | `job_runs` | job, trigger (schedule / catch-up / cli / admin / test), started / finished, status (running / ok / partial / skipped / failed), stats jsonb, error |
 | `source_health` | per source: last ok / error, consecutive failures, requests today, robots.txt blocks |
-| `kv` | small key-value settings and markers (for example the 2026-12-05 data cleanup note), cursors of the rotating jobs, unfinished Snapchat reads (`snap_read:<name>`) |
+| `kv` | small key-value settings and markers (for example the 2026-12-05 data cleanup note), cursors of the rotating jobs, unfinished Snapchat reads (`snap_read:<name>`), about the read of Google's ads (`google_ads`) |
 | `schema_migrations` | applied migration versions |
 
 ## Roles

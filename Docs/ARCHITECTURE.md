@@ -3,21 +3,22 @@
 ```
                  App Store (RSS, Lookup, pages)   Google Play (details, lists)   Steam / SteamSpy
        app-ads.txt   Snapchat Ads Gallery   Meta Ad Library*   εxodus*   AdScope DB   Aqua extractor (APK/XAPK)
+       Google Ads Transparency Center (read once a week on GitHub: scout google-ads -> one file -> job google_ads)
                                          |   (* with a token)
                                          v
   +---------------------------- worker (python -m scout worker) ----------------------------+
-  |  APScheduler, 30 jobs, advisory lock per job, job_runs history, catch-up on start         |
+  |  APScheduler, 31 jobs, advisory lock per job, job_runs history, catch-up on start         |
   |  sources/*  ->  ingest.py (records -> apps / developers / snapshots / versions / events)  |
   |  analysis/* (tags, publishers, radar, opportunities, alerts)  xray.py  ai/* (digest, tags)|
   +--------------------------------------------+---------------------------------------------+
                                                v
-                            PostgreSQL 17  (database "aquascout", 32 tables)
+                            PostgreSQL 17  (database "aquascout", 34 tables)
                  role aquascout_reader: SELECT on market tables only, read-only, 20 s timeout
                                                ^
           +------------------------------------+------------------------------------+
           |                                    |                                    |
   server (python -m scout serve)       MCP server (python -m scout mcp)     AI tasks (ai/tasks.py)
-  FastAPI: REST /api/*, auth,          29 read-only tools over stdio;       headless `claude -p` with the
+  FastAPI: REST /api/*, auth,          31 read-only tools over stdio;       headless `claude -p` with the
   exports, SPA (web/dist)              run_sql as aquascout_reader          MCP server attached, or Ollama
           ^                                    ^                                    |
           |                                    |                                    |

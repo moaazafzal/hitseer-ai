@@ -14,7 +14,7 @@ the `aquascout` database are unchanged, see [Docs/AGENTS.md](Docs/AGENTS.md#name
   ([cloud version](Docs/CLOUD.md))
 - Full app (AI, X-Ray, watchlists, alerts, edits) when it runs on a Mac: <http://127.0.0.1:8710>
 - REST API: <http://127.0.0.1:8710/api/docs>
-- MCP server for Claude Code and other agents: `python -m scout mcp` (29 read-only tools)
+- MCP server for Claude Code and other agents: `python -m scout mcp` (31 read-only tools)
 - Status, numbers and what changed: [Docs/PROGRESS.md](Docs/PROGRESS.md)
 - What works, what is partial or blocked, feature by feature: [Docs/FEATURE_PARITY.md](Docs/FEATURE_PARITY.md)
 
@@ -27,7 +27,7 @@ the `aquascout` database are unchanged, see [Docs/AGENTS.md](Docs/AGENTS.md#name
 | Apps | One page per game: metrics, screenshots and App Store preview videos, rating histogram, install and rank history charts, version and change timeline, reviews, similar games, ads, X-Ray, AI art-style brief, tag editing, watchlists |
 | Studios | Studio explorer and pages, publisher hub (30 seeded hybrid/hyper-casual publishers, add more), hidden-publisher detection with the evidence shown, ownership transfers |
 | Market | Market Pulse (release volume, mechanic trends), Game Opportunity Engine, tags and genres, Steam explorer (weekly top 100 sellers, new, most played, SteamSpy owner ranges) |
-| Ads and tech | Ad library: the videos and playables games run on Snapchat, live from its public Ads Gallery, with views per country and growth between checks; one-click searches for every game in the Meta, TikTok, Google and Apple libraries; Meta ads with a token; older AdScope captures. X-Ray of Android builds (on request, and automatically for the 10 biggest games without one every 6 h) (engine, Unity version, scripting backend, SDKs by category, ad account keys, permissions) and Game DNA, plus εxodus tracker lists with a token |
+| Ads and tech | Ad library: the videos and playables games run on Snapchat, live from its public Ads Gallery, with views per country and growth between checks; ads on Google: which companies advertise games in Google Play, on YouTube and in Search, how many ads run and are new, where, since when and how often shown, with a link to each ad at Google; one-click searches for every game in the Meta, TikTok, Google and Apple libraries; Meta ads with a token; older AdScope captures. X-Ray of Android builds (on request, and automatically for the 10 biggest games without one every 6 h) (engine, Unity version, scripting backend, SDKs by category, ad account keys, permissions) and Game DNA, plus εxodus tracker lists with a token |
 | AI | Playground (questions answered from the database through the MCP tools), Idea Lab (original concepts grounded in collected evidence), GDD generator, art-style analysis, AI tagging, Radar digest. Runs on the local Claude Code CLI (your subscription) or Ollama; no paid API |
 | Workspace | Watchlists, bookmarks, collections, saved searches, alerts (in-app, macOS notification, webhook), API keys, users with roles |
 | Admin | Data health (every job and source, last run, errors), settings overview, run any job now |
@@ -58,7 +58,7 @@ and change it under Settings. Set `SCOUT_ADMIN_PASSWORD` before the first `init`
 ## Run (full app on a Mac)
 
 The online version needs none of this. To run the full app, first pause the cloud runs and load their database
-([CLOUD.md](Docs/CLOUD.md#running-the-full-app-on-a-mac-again)). Two processes: the worker (scheduler, 30 jobs) and
+([CLOUD.md](Docs/CLOUD.md#running-the-full-app-on-a-mac-again)). Two processes: the worker (scheduler, 31 jobs) and
 the web server.
 
 ```bash
@@ -119,6 +119,7 @@ python -m scout xray <file|folder|package> [--source path|adb|apkpure] [--dna]
 python -m scout mcp                  # MCP server on stdio
 python -m scout cloud-run [--budget 7] [--analyze 2] [--plan]   # one time-boxed cloud run (GitHub Actions)
 python -m scout export-static DIR    # the online version's data files
+python -m scout google-ads FILE      # read Google's ads files (426 GB, streamed) into a small file; weekly on GitHub
 ```
 
 ## Use it from Claude Code (MCP)
@@ -131,7 +132,7 @@ Tools: the 15 AppBird MCP tool names (`search_apps`, `get_app`, `app_metrics_his
 `top_movers`, `app_timeline`, `new_releases`, `list_tags`, `list_categories`, `search_ads`, `get_ad`,
 `list_xray_integrations`, `search_reports`, `get_report`) plus `search_developers`, `list_publishers`,
 `get_publisher`, `transfers`, `app_reviews`, `similar_apps`, `compare_apps`, `install_movers`, `opportunities`,
-`market_pulse`, `daily_radar`, `steam_charts`, `data_coverage` and `run_sql` (one read-only statement as the
+`market_pulse`, `daily_radar`, `steam_charts`, `google_advertisers`, `google_advertiser`, `data_coverage` and `run_sql` (one read-only statement as the
 `aquascout_reader` role: no access to users, API keys or AI prompts; 20 s timeout).
 
 ## REST API
@@ -153,7 +154,7 @@ Add them to `.env`, then restart the worker and the server.
 ## Tests
 
 ```bash
-.venv/bin/python -m pytest                 # 217 offline tests; uses the aquascout_test database (dropped + recreated)
+.venv/bin/python -m pytest                 # 313 offline tests; uses the aquascout_test database (dropped + recreated)
 .venv/bin/python -m pytest -m live         # 5 live checks: one polite request per store
 .venv/bin/python scripts/screenshots.py OUT_DIR [--dark] [--pages /,/radar]   # every page, console + API errors
 .venv/bin/python scripts/online_check.py web/dist-static DATA_DIR             # every page of the online version
@@ -165,8 +166,8 @@ See [Docs/TEST_MATRIX.md](Docs/TEST_MATRIX.md).
 
 ```
 scout/              Python package
-  sources/          store and ad library adapters (apple, play, steam, appads, snap, ads)
-  analysis/         tags, publishers, radar, opportunity engine, alerts, countries
+  sources/          store and ad library adapters (apple, play, steam, appads, snap, google_ads, ads)
+  analysis/         tags, publishers, radar, opportunity engine, alerts, countries, company names
   ai/               AI provider (Claude Code CLI / Ollama) and tasks (ask, ideas, GDD, art style, tagging, digest)
   api/main.py       FastAPI app (REST + SPA)
   mcp_server.py     MCP tools
@@ -182,7 +183,7 @@ tests/              pytest suite and fixtures
 scripts/            launchd installer, remote access (tunnel), screenshot and online-version checkers
 deploy/cloud/       online version: database dump script, Firebase Hosting config (site built by the workflow)
 deploy/firebase/    old launcher page for remote access (Firebase Hosting)
-.github/workflows/  cloud.yml: the hourly cloud run; next.yml: the timer that starts it
+.github/workflows/  cloud.yml: the hourly cloud run; next.yml: the timer that starts it; google-ads.yml: Google's ads, weekly
 Docs/               design, data sources, parity, limitations, progress
 data/               local only, never committed: backups, logs, X-Ray output, secret key, admin password
 ```
@@ -194,6 +195,8 @@ data/               local only, never committed: backups, logs, X-Ray output, se
   [Docs/DATA_SOURCES.md](Docs/DATA_SOURCES.md).
 - No invented numbers: App Store downloads and revenue are not shown because Apple publishes none; Android installs
   are Google's exact public counter; Steam owners are SteamSpy ranges and labelled as estimates.
+- Google's ads data is for information and research only: its terms forbid selling or monetizing it. Take it out before
+  HitSeer AI ever costs money.
 - Store text, reviews and ad copy are third-party content and are treated as data, never as instructions, including
   by the AI features.
 - X-Ray and Game DNA output is for internal analysis only: never ship or redistribute extracted material.

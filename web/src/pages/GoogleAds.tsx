@@ -46,20 +46,19 @@ export function GoogleCompanies() {
                 {pager}
                 <div className="overflow-x-auto scrollbar-thin"><table className="w-full text-[13px]">
                   <thead><tr className="text-left text-ink-2 border-b border-line">
-                    {["Company", "Games", "Running ads", "New in 30 days", "Running formats", "Times shown", "In Google Play", "Countries", "First ad"].map((h) => <th key={h} className="py-2 pr-4 font-medium whitespace-nowrap">{h}</th>)}
+                    {["Company", "Running ads", "New in 30 days", "Games", "Times shown", "In Google Play", "Running formats", "First ad"].map((h) => <th key={h} className="py-2 pr-4 font-medium whitespace-nowrap">{h}</th>)}
                   </tr></thead>
                   <tbody>{q.data.items.map((c: any) => (
                     <tr key={c.id} className="border-b border-line last:border-0 hover:bg-surface-2/60">
                       <td className="py-2 pr-4 min-w-48 max-w-72"><Link to={`/ads/google/${c.id}`} className="font-medium hover:text-accent line-clamp-2 [overflow-wrap:anywhere]">{c.name}</Link><div className="text-[12px] text-ink-2">{c.country ? countryName(c.country) : "–"}</div></td>
+                      <td className="pr-4 tabular font-semibold">{fmtInt(c.running)}</td>
+                      <td className="pr-4 tabular whitespace-nowrap"><NewAds c={c} /></td>
                       <td className="pr-4">{c.games.length > 0
                         ? <div className="flex gap-1 w-max">{c.games.map((a: any) => <Link key={a.id} to={`/apps/${a.id}`} title={a.title} className="shrink-0"><Icon src={a.icon_url} size={28} /></Link>)}</div>
                         : <span className="text-ink-2" title="No studio of this name in HitSeer">–</span>}</td>
-                      <td className="pr-4 tabular font-semibold">{fmtInt(c.running)}</td>
-                      <td className="pr-4 tabular whitespace-nowrap"><NewAds c={c} /></td>
-                      <td className="pr-4 text-ink-2 min-w-32">{c.running ? formats(c.formats) : "–"}</td>
-                      <td className="pr-4 tabular whitespace-nowrap">{times(c.views_min, c.views_max)}</td>
-                      <td className="pr-4 tabular whitespace-nowrap">{c.play_views ? times(c.play_views, null) : "–"}</td>
-                      <td className="pr-4 tabular" title={c.countries.map(countryName).join(", ")}>{c.countries.length || "–"}</td>
+                      <td className="pr-4 tabular whitespace-nowrap">{times(c.views_min, c.views_max, true)}</td>
+                      <td className="pr-4 tabular whitespace-nowrap">{c.play_views ? times(c.play_views, null, true) : "–"}</td>
+                      <td className="py-2 pr-4 text-ink-2 min-w-36">{c.running ? formats(c.formats) : "–"}</td>
                       <td className="tabular whitespace-nowrap">{fmtDate(c.first_day)}</td>
                     </tr>
                   ))}</tbody>
@@ -98,6 +97,7 @@ export function GoogleCompany() {
         <Card title="Company">
           <KV rows={[
             ["Legal name", c.legal_name], ["Country", c.country && countryName(c.country)], ["Last ad shown", fmtDate(c.last_day)],
+            ["Ads about other topics", c.all_ads > c.ads ? `${fmtInt(c.all_ads - c.ads)} more, not counted here` : null],
             ["Studios", c.studios.length > 0 ? c.studios.map((d: any) => <Link key={d.id} to={`/studios/${d.id}`} className="flex flex-wrap items-center gap-1.5 hover:text-accent"><span className="link">{d.name}</span><PlatformBadge p={d.platform} /></Link>) : "no studio of this name in HitSeer"],
             ["Accounts", c.accounts.length > 1 ? c.accounts.map((a: any) => <a key={a.id} className="link block" href={advertiserUrl(a.id)} target="_blank" rel="noreferrer noopener">{a.name || a.id}: {fmtInt(a.running)} running ↗</a>) : null],
           ]} />
