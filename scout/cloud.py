@@ -9,8 +9,8 @@ early, its queue jobs run again (at most once a minute) until the lane's time is
 which would otherwise wait for the next run's apple_enrich. Analysis jobs run after collection.
 
 Runs come about every hour (config.CLOUD_EVERY_H). A job that the full app runs daily or weekly is due at the run
-nearest its period; a rotating job (daily charts, new-app feeds, reviews) finishes its cycle over as many runs as it
-needs and starts the next cycle once its period has passed, so the daily charts are still captured once a day.
+nearest its period; a rotating job (daily charts, new-app feeds, reviews, studio pages, app-ads.txt) finishes its cycle
+over as many runs as it needs and starts the next cycle once its period has passed, so the daily charts are still captured once a day.
 """
 from __future__ import annotations
 
@@ -42,7 +42,8 @@ EVERY_RUN = frozenset({"apple_charts_hourly", "apple_enrich", "apple_discovery",
                        "play_discovery", "snap_ads"})
 # Jobs that work through a rotating cycle (jobs._rotating): every run while a cycle is open, then the next cycle once
 # the job's period has passed since the last one began.
-ROTATING = frozenset({"apple_charts_daily", "apple_new_apps", "apple_reviews"})
+ROTATING = frozenset({"apple_charts_daily", "apple_new_apps", "apple_reviews", "apple_dev_watch", "play_dev_watch",
+                      "app_ads_txt"})
 RUN_EVERY_H = config.CLOUD_EVERY_H
 # Queue jobs take the next batch of due rows each time they run, so they may run again while their lane has time.
 # Not the chart and feed jobs: a second pass would capture the same charts twice.

@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import re
 from datetime import date, datetime, timezone
+from urllib.parse import unquote_plus
 
 from google_play_scraper.features.app import parse_dom
 
@@ -127,4 +128,4 @@ def games_home(gl: str = "us") -> list[str]:
 def developer(dev_id: str, gl: str = "us") -> list[str]:
     if dev_id.isdigit():
         return list_page("/store/apps/dev", gl, params={"id": dev_id})
-    return list_page("/store/apps/developer", gl, params={"id": dev_id.replace("+", " ")})
+    return list_page("/store/apps/developer", gl, params={"id": unquote_plus(dev_id)})  # stored as in the link: The+Pok%C3%A9mon+Company

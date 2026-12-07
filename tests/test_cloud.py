@@ -1,6 +1,7 @@
 """Cloud runs (Docs/CLOUD.md): which jobs a GitHub Actions run does, lanes, job deadlines and rotating cursors."""
 from __future__ import annotations
 
+import inspect
 import subprocess
 import time
 from datetime import datetime, timedelta, timezone
@@ -8,8 +9,10 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
+from conftest import android_record
 
-from scout import cloud, jobs
+from scout import cloud, ingest, jobs
+from scout.http import NotFound
 
 NOW = datetime(2026, 12, 6, 12, tzinfo=timezone.utc)
 
@@ -149,6 +152,75 @@ def test_a_job_past_its_deadline_stops_before_any_request(clean, monkeypatch):
     finally:
         jobs.set_deadline(None)
     assert res["status"] == "ok" and res["stopped_at_deadline"] is True
+
+
+def test_long_collection_jobs_check_their_deadline():
+    """A job that does not holds up the whole run for five minutes, and the jobs behind it in its lane never start: on
+    2026-12-07 apple_dev_watch did that for twelve hours."""
+    short = {"apple_charts_hourly", "play_seed_lists", "steam_daily", "steam_catalog"}  # a fixed, small number of requests
+    for name in (n for names in cloud.LANES.values() for n in names if n not in short):
+        assert "_out_of_time(stats)" in inspect.getsource(jobs.JOBS[name].func), name
+
+
+@pytest.mark.parametrize("job, platform", [("apple_dev_watch", "ios"), ("play_dev_watch", "android")])
+def test_the_studio_pages_of_a_day_take_several_runs(clean, monkeypatch, job, platform):
+    clean.x("DELETE FROM kv WHERE key=%s", (f"cycle:{job}",))
+    for i in range(1, 6):  # the fifth is watched, so it comes first, but only once a day
+        clean.x("""INSERT INTO developers(platform, store_dev_id, name, is_game_dev, game_count, watched)
+                   VALUES (%s, %s, %s, true, 2, %s)""", (platform, str(i), f"Studio {i}", i == 5))
+    asked: list[str] = []
+
+    def page(dev_id, *a):
+        asked.append(dev_id)
+        if len(asked) % 2 == 0:
+            jobs.set_deadline(time.monotonic() - 1)  # time is up after two studios
+        return (None, []) if platform == "ios" else []
+
+    monkeypatch.setattr(jobs.apple if platform == "ios" else jobs.play, "developer_apps" if platform == "ios" else "developer", page)
+    now, left = datetime.now(timezone.utc), []
+    for _ in range(3):
+        assert cloud.is_due(job, now, {job: now}, {job: jobs.rotation_cycle(job)})
+        jobs.set_deadline(time.monotonic() + 60)
+        try:
+            assert jobs.run_job(job, "cloud")["status"] == "ok"
+        finally:
+            jobs.set_deadline(None)
+        left.append(jobs.rotation_cycle(job)["left"])
+    assert left == [3, 1, 0]
+    assert asked[0] == "5" and sorted(asked) == ["1", "2", "3", "4", "5"]  # nobody twice
+    assert not cloud.is_due(job, now, {}, {job: jobs.rotation_cycle(job)})  # the day's list is done
+
+
+def test_a_play_studio_without_a_page_waits_for_its_next_turn(clean, monkeypatch):
+    clean.x("DELETE FROM kv WHERE key='cycle:play_dev_watch'")
+    clean.x("""INSERT INTO developers(platform, store_dev_id, name, is_game_dev, game_count)
+               VALUES ('android', 'Gone+Games', 'Gone Games', true, 2)""")
+
+    def gone(*a):
+        raise NotFound("404", 404)
+
+    monkeypatch.setattr(jobs.play, "developer", gone)
+    res = jobs.run_job("play_dev_watch", "cloud")
+    assert res["status"] == "ok" and res["no_page"] == 1
+    assert clean.val("SELECT portfolio_checked_at FROM developers WHERE store_dev_id='Gone+Games'")
+
+
+def test_cross_store_leaves_the_rest_for_the_next_run(clean, monkeypatch):
+    ingest.upsert_app(android_record(), "discovery")
+
+    def no_network(*a, **k):
+        raise AssertionError("no request after the deadline")
+
+    monkeypatch.setattr(jobs.apple, "lookup_bundle", no_network)
+    jobs.set_deadline(time.monotonic() - 1)
+    try:
+        res = jobs.run_job("cross_store", "cloud")
+    finally:
+        jobs.set_deadline(None)
+    assert res["status"] == "ok" and res["stopped_at_deadline"] is True
+    monkeypatch.setattr(jobs.apple, "lookup_bundle", lambda chunk: asked.extend(chunk) or [])
+    asked: list[str] = []
+    assert jobs.run_job("cross_store", "cloud")["status"] == "ok" and asked == ["com.example.boltsort"]
 
 
 def test_jobs_cut_off_by_the_last_run_are_marked_failed(clean):

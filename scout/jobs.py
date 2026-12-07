@@ -104,16 +104,17 @@ def rotation_cycle(key: str) -> dict:
     return value if isinstance(value, dict) else {}
 
 
-def _rotating(key: str, items: list):
+def _rotating(key: str, items: list, queue: bool = False):
     """Yield the items of the current cycle, starting where the previous run stopped (cursor in kv). A cycle is one
     pass over all items: a run continues an open cycle or else starts a new one, and ends when the cycle is complete,
     so no run takes an item twice. A run that hits its deadline leaves the cursor at the first item it did not finish
     and the cycle open, so a cycle completes over several short runs. Cloud runs start the next cycle only when the
-    job's period has passed since the last one began (scout/cloud.py), so hourly runs keep a daily job daily."""
+    job's period has passed since the last one began (scout/cloud.py), so hourly runs keep a daily job daily.
+    `queue`: the caller lists only what is still due, so an open cycle goes on at the top of the list."""
     n = len(items)
     if not n:
         return
-    row = db.q1("SELECT value FROM kv WHERE key=%s", (f"cursor:{key}",))
+    row = None if queue else db.q1("SELECT value FROM kv WHERE key=%s", (f"cursor:{key}",))
     start = int((row or {}).get("value") or 0) % n if row else 0
     cycle = rotation_cycle(key)
     if not cycle.get("left"):
@@ -125,7 +126,8 @@ def _rotating(key: str, items: list):
         cycle["left"] = todo - k - 1
         if not cycle["left"]:
             cycle["done_at"] = datetime.now(timezone.utc).isoformat()
-        _kv_put(f"cursor:{key}", (i + 1) % n)
+        if not queue:
+            _kv_put(f"cursor:{key}", (i + 1) % n)
         _kv_put(f"cycle:{key}", cycle)
 
 
@@ -358,15 +360,21 @@ def apple_discovery(limit: int = 600) -> dict:
     return stats
 
 
+# Studio pages are read once a day; in the cloud a day's list takes several runs, and none should read a page again.
+PORTFOLIO_DUE = "(portfolio_checked_at IS NULL OR portfolio_checked_at < now() - interval '12 hours')"
+
+
 @job("apple_dev_watch", {"trigger": "cron", "hour": 6, "minute": 30},
      "Full iOS portfolios of starred / watched / publisher-linked studios: catches every new launch.")
 def apple_dev_watch(limit: int = 500) -> dict:
     stats: dict = {"developers": 0, "new_apps": 0}
     rows = db.q(
-        """SELECT id, store_dev_id FROM developers WHERE platform='ios' AND (watched OR starred OR publisher_id IS NOT NULL
-             OR (is_game_dev AND game_count >= 2)) AND store_dev_id ~ '^[0-9]+$'
+        f"""SELECT id, store_dev_id FROM developers WHERE platform='ios' AND (watched OR starred OR publisher_id IS NOT NULL
+             OR (is_game_dev AND game_count >= 2)) AND store_dev_id ~ '^[0-9]+$' AND {PORTFOLIO_DUE}
            ORDER BY watched DESC, starred DESC, portfolio_checked_at NULLS FIRST LIMIT %s""", (limit,))
-    for r in rows:
+    for r in _rotating("apple_dev_watch", rows, queue=True):
+        if _out_of_time(stats):
+            break
         try:
             _, recs = apple.developer_apps(r["store_dev_id"])
         except HttpError as e:
@@ -501,12 +509,17 @@ def play_seed_lists() -> dict:
 def play_dev_watch(limit: int = 300) -> dict:
     stats: dict = {"developers": 0, "queued": 0}
     rows = db.q(
-        """SELECT id, store_dev_id, extra->>'numeric_id' AS num FROM developers WHERE platform='android'
-             AND (watched OR starred OR publisher_id IS NOT NULL OR (is_game_dev AND game_count >= 2))
+        f"""SELECT id, store_dev_id, extra->>'numeric_id' AS num FROM developers WHERE platform='android'
+             AND (watched OR starred OR publisher_id IS NOT NULL OR (is_game_dev AND game_count >= 2)) AND {PORTFOLIO_DUE}
            ORDER BY watched DESC, starred DESC, portfolio_checked_at NULLS FIRST LIMIT %s""", (limit,))
-    for r in rows:
+    for r in _rotating("play_dev_watch", rows, queue=True):
+        if _out_of_time(stats):
+            break
         try:
             pkgs = play.developer(r["num"] or r["store_dev_id"], config.PLAY_COUNTRY)
+        except NotFound:  # no page under this id: counts as checked, or it would come first in every run
+            pkgs = []
+            stats["no_page"] = stats.get("no_page", 0) + 1
         except (HttpError, Blocked) as e:
             _errors(stats, str(e))
             continue
@@ -529,6 +542,8 @@ def cross_store(limit: int = 3000) -> dict:
                       AND NOT coalesce((extra->>'cross_checked')::bool, false) ORDER BY priority LIMIT %s""", (limit,))
     pk = [r["store_id"] for r in android]
     for i in range(0, len(pk), 150):
+        if _out_of_time(stats):
+            break  # the rest is still unchecked and comes next time
         chunk = pk[i:i + 150]
         try:
             recs = apple.lookup_bundle(chunk)
@@ -632,7 +647,7 @@ def app_ads_txt(limit: int = 500) -> dict:
             domains.append(dom)
     fresh = {r["domain"] for r in db.q("SELECT domain FROM app_ads_txt WHERE fetched_at > now() - interval '14 days'")}
     todo = [d for d in dict.fromkeys(domains) if d not in fresh and d.split(".")[-1] not in ("app",)][:limit]
-    for d in todo:
+    for d in _rotating("app_ads_txt", todo, queue=True):
         if _out_of_time(stats):
             break
         res = appads.fetch_domain(d)
@@ -1008,6 +1023,8 @@ def exodus_trackers(limit: int = 150) -> dict:
         _errors(stats, f"tracker list: {e}")
         return stats
     for r in rows:
+        if _out_of_time(stats):
+            break
         try:
             rid = xray.import_exodus(r["store_id"], r["id"], trackers)
         except (HttpError, RuntimeError, ValueError) as e:

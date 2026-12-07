@@ -122,6 +122,16 @@ def test_play_dates_and_package_links():
     assert play.packages_in(html, exclude="self.app") == ["com.a.one", "com.b.two"]
 
 
+def test_play_studio_pages_are_asked_for_by_their_real_name(monkeypatch):
+    """The id is kept as it stands in Play's link; sent like that it was encoded twice and Play answered 404."""
+    asked = []
+    monkeypatch.setattr(play, "fetch", lambda url, source, **kw: asked.append((url, kw["params"]["id"])) or FakeResponse(text=""))
+    for dev_id in ("The+Pok%C3%A9mon+Company", "Crossword+%26+Sudoku+Games+LTD", "Example+Studio", "5700313618786177705"):
+        play.developer(dev_id)
+    assert [name for _, name in asked] == ["The Pokémon Company", "Crossword & Sudoku Games LTD", "Example Studio", "5700313618786177705"]
+    assert [url.rsplit("/", 1)[-1] for url, _ in asked] == ["developer", "developer", "developer", "dev"]
+
+
 def test_play_details_maps_parse_dom(monkeypatch):
     fake_dom = {
         "title": "Bolt Sort Factory", "genreId": "GAME_PUZZLE", "genre": "Puzzle",
