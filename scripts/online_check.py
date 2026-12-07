@@ -87,6 +87,7 @@ def pages(load: Callable[[str], Any]) -> list[str]:
     out = ["/", "/radar", "/new", "/new?days=upcoming", "/updates", "/charts", "/charts?platform=steam", "/movers",
            "/movers?days=6h", "/movers?tab=installs", "/showcase", "/search", "/search?q=puzzle", f"/apps/{ios['id']}",
            f"/apps/{android['id']}", f"/apps/{ios['platform']}/{ios['store_id']}", f"/compare?ids={ios['id']},{android['id']}",
+           f"/compare?ids={','.join(str(r['id']) for r in rows[:4])}",
            "/studios", f"/studios/{ios['developer_id']}", "/publishers", "/transfers", "/pulse", "/opportunities",
            "/tags", "/steam", "/ads", "/xray", "/ideas", "/health", "/ai", "/lists", "/saved", "/alerts", "/settings"]
     out += [f"/apps/{ios['id']}?tab={t}" for t in ("history", "timeline", "reviews", "similar", "ads", "xray")]
@@ -148,6 +149,10 @@ def main() -> int:
                 errs.clear()
                 page.goto(base + path, wait_until="networkidle")
                 page.wait_for_timeout(300)
+                for _ in range(40):  # a busy computer needs longer for the large files
+                    if not page.locator(".animate-spin").count():
+                        break
+                    page.wait_for_timeout(500)
                 boxes = [t for t in page.locator("div.text-bad").all_inner_texts() if t.strip()]
                 spinning = page.locator(".animate-spin").count()
                 wide = page.evaluate("Math.max(document.documentElement.scrollWidth, document.body.scrollWidth) - window.innerWidth")

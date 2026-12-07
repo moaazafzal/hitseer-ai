@@ -169,7 +169,7 @@ export function Compare() {
       </Card>
       {!ids.length ? <Empty title="Pick apps to compare" note="Search above, or use ＋ Compare on an app page." /> : q.isLoading ? <Spinner /> : q.error ? <ErrorBox error={q.error} /> : (
         <>
-          <div className="grid gap-3" style={{ gridTemplateColumns: `repeat(${q.data!.length}, minmax(0, 1fr))` }}>
+          <div className="grid gap-3 overflow-x-auto scrollbar-thin" style={{ gridTemplateColumns: `repeat(${q.data!.length}, minmax(14rem, 1fr))` }}>
             {q.data!.map((a: any) => (
               <Card key={a.id} title={<span className="flex items-center gap-2"><Icon src={a.icon_url} size={28} /><Link to={`/apps/${a.id}`} className="hover:text-accent line-clamp-1">{a.title}</Link></span>} actions={<Button small kind="ghost" onClick={() => setIds(ids.filter((x) => x !== String(a.id)))}>✕</Button>}>
                 <KV rows={[

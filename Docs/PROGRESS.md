@@ -9,7 +9,7 @@ every feature's status is in [FEATURE_PARITY.md](FEATURE_PARITY.md).
 | --- | --- |
 | Online | LIVE since 2026-12-06 10:30 CET: <https://hitseer-ai.web.app>, read-only build published by the GitHub Actions workflow `cloud` once an hour (since 2026-12-06 evening; four times a day before); database as an encrypted dump in the release `db` (key: secret `DB_KEY`, copy in the owner's private companion repository); Firebase Spark, no billing. 19 updates from 2026-12-06 23:30 to 2026-12-07 18:15 UTC, 54 to 66 minutes apart, all green |
 | Full app | Installed nowhere since 2026-12-07: the owner had the local folder and database deleted ([how to bring it back](CLOUD.md#running-the-full-app-on-a-mac-again)) |
-| Tests | 313 offline passed (2026-12-07), 5 live passed (2026-12-05); online version: all @PAGES@ pages fine at 320, 390, 820 and 1280 px, live site included |
+| Tests | 314 offline passed (2026-12-07), 5 live passed (2026-12-05); online version: all 56 pages fine at 320, 390, 820 and 1280 px, live site included |
 | Repo | github.com/moaazafzal/hitseer-ai, public since 2026-12-06 (free Actions minutes; no licence, all rights reserved) |
 
 ## Data after the first collection day (22:30)
@@ -51,8 +51,12 @@ every feature's status is in [FEATURE_PARITY.md](FEATURE_PARITY.md).
     form, country, size and topic have to fit too.
   - Google Play's pages also name the verified company behind a studio (Block Blast: ARETIS LIMITED). It is kept when it
     has a legal form, so never for a private person, and serves the Google match and the Snapchat search.
-  - Layout: the number tiles of a game page were too narrow on tablets and for installs in the billions. The page check
-    now also looks at 820 px and for text that runs out of its card.
+  - Layout: the number tiles of a game page were too narrow on tablets and for installs in the billions, and Compare
+    squeezed its columns on phones (they scroll sideways now). The page check also looks at 820 px and for text that runs
+    out of its card.
+- **486 studio websites were never asked for their app-ads.txt.** On the first day a few dead sites had paused the requests to
+  all others, and these counted as read for two weeks (the SayGames page said "paused after repeated failures"). They are
+  read again with the next updates.
 - **The local copy is gone** (owner: "push eveything to git and remove the project locally so we will have good space").
   Everything was on GitHub already except the X-Ray raw files, logs and the Mac's database; these are now in an archive
   release of the owner's private companion repository, together with one fixed restore point of the cloud database. Tried

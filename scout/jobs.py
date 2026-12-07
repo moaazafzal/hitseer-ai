@@ -646,7 +646,9 @@ def app_ads_txt(limit: int = 500) -> dict:
         dom = appads.domain_of(r["website"])
         if dom:
             domains.append(dom)
-    fresh = {r["domain"] for r in db.q("SELECT domain FROM app_ads_txt WHERE fetched_at > now() - interval '14 days'")}
+    # Until sites were paused one by one (2026-12-05), a few dead ones stopped the requests to all: those were never asked.
+    fresh = {r["domain"] for r in db.q("""SELECT domain FROM app_ads_txt WHERE fetched_at > now() - interval '14 days'
+                                          AND error IS DISTINCT FROM 'app_ads_txt: paused after repeated failures'""")}
     todo = [d for d in dict.fromkeys(domains) if d not in fresh and d.split(".")[-1] not in ("app",)][:limit]
     for d in _rotating("app_ads_txt", todo, queue=True):
         if _out_of_time(stats):

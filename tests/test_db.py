@@ -6,7 +6,7 @@ from datetime import date, datetime, timedelta, timezone
 import pytest
 
 from conftest import android_record, ios_record
-from scout import db, ingest, queries
+from scout import db, ingest, jobs, queries
 from scout.analysis import alerts, publishers
 from scout.analysis.tags import TAGS_EXPR
 
@@ -312,6 +312,21 @@ def test_app_ads_overlap_evidence_is_stable_between_runs(clean):
         publishers.detect_app_ads_evidence()
     rows = db.q("SELECT detail FROM publisher_evidence WHERE developer_id=%s AND kind='app_ads_overlap'", (dev,))
     assert len(rows) == 1 and rows[0]["detail"]["shared"] == sorted(rows[0]["detail"]["shared"])
+
+
+def test_sites_that_were_never_asked_are_not_fresh(clean, monkeypatch):
+    for n, error in enumerate(["app_ads_txt: paused after repeated failures", "no app-ads.txt", "app_ads_txt:site2.com: paused after repeated failures"]):
+        _dev(f"Studio {n}", website=f"https://site{n}.com")
+        clean.x("INSERT INTO app_ads_txt(domain, fetched_at, error) VALUES (%s, now(), %s)", (f"site{n}.com", error))
+    clean.x("UPDATE developers SET is_game_dev = true")
+    asked: list[str] = []
+    monkeypatch.setattr(jobs.appads, "fetch_domain", lambda d: asked.append(d) or {
+        "http_status": 404, "lines": [], "variables": {}, "sha256": None, "error": "no app-ads.txt"})
+    jobs.app_ads_txt()
+    assert "site0.com" in asked and not {"site1.com", "site2.com"} & set(asked)
+    asked.clear()
+    jobs.app_ads_txt()
+    assert "site0.com" not in asked
 
 
 def test_repeated_evidence_of_one_kind_counts_once(clean):
