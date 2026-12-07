@@ -252,8 +252,9 @@ every feature's status is in [FEATURE_PARITY.md](FEATURE_PARITY.md).
    to similar games and studio portfolios. Two of three new App Store games have fewer than 100 ratings, and most are years
    old. The index that search pages load grows with it (3.2 to 6.4 MB compressed in a day), and so do the dump and the
    export; at this pace search pages get slow within one or two weeks and few visits use up Firebase's 360 MB a day.
-   Proposal, for the owner to decide: do not keep old games that never charted and have few ratings (in `apple_discovery` and
-   `apple_dev_watch`), or leave them out of the export.
+   The owner wants to keep every game (2026-12-07, asked whether to leave out old games that never charted and have few
+   ratings: no). So when search pages get slow, change how the index is loaded (for example charted and popular games first, the
+   rest only when a search needs it) instead of dropping games.
 2. After a few days of hourly runs: check whether the daily cycles complete (`kv` `cycle:<job>`); tune `--budget`
    ([CLOUD.md](CLOUD.md#limits-and-cost-0)).
 3. Owner: free tokens for Meta Ad Library, εxodus, Steam (see README); in the cloud they go into repository secrets
