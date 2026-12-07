@@ -79,15 +79,15 @@ Details in [CLOUD.md](CLOUD.md).
 - **No sign-in.** Firebase Hosting serves static files, so anyone with the link can read the site (`noindex`, linked
   from nowhere). Only market data is exported; private tables never are.
 - **About one update an hour**, each a 7-minute collection window (about 2.8 hours of collection a day, less than
-  the Mac's worker ran); daily charts, new-app feeds and reviews spread their cycle over several runs. Each update
+  the Mac's worker ran); daily charts, new-app feeds, reviews and studio pages spread their cycle over several runs. Each update
   starts a timer for the next one. If GitHub loses a timer, the next scheduled start gets the updates going again;
   GitHub drops most of these, so a gap of a few hours is possible then.
 - **GitHub's rules for a public repository.** Actions minutes are free, but only for work on this project (build,
   test, publish), so the workflow must stay a short hourly run, never a nonstop service. GitHub pauses the schedule
   after 60 days without activity; the workflow commits an empty change after 45 quiet days. Everything in the
   repository is readable by anyone, which is why the database dumps are encrypted.
-- **Free quotas.** Firebase Spark serves 360 MB a day; a busy day can use it up (the app index alone is 3.2 MB
-  compressed per visit).
+- **Free quotas.** Firebase Spark serves 360 MB a day; a busy day can use it up: the app index for search pages
+  is 6.4 MB compressed per visit (55,051 games on 2026-12-07) and grows with every game found, about 1,000 an hour.
 - **Shared runner addresses** may be throttled by Apple or Google sooner than a home connection; errors show on
   Data health.
 - **Answers differ slightly from the full app:** text search does not read descriptions; feeds cover 30 days; rank
@@ -102,7 +102,7 @@ Details in [CLOUD.md](CLOUD.md).
 
 - **The full app runs on one Mac.** No uptime guarantee; when the Mac sleeps, collection pauses and overdue jobs
   catch up at the next start. LaunchAgents (`scripts/install-launchd.sh install`) restart crashed processes and start
-  them at login. Since 2026-12-06 the online version collects instead and the Mac runs nothing.
+  them at login. Since 2026-12-06 the online version collects instead; since 2026-12-07 no Mac has a copy.
 - **Local trust authentication in Postgres.** Anyone with a shell on the Mac can open the database. The read-only
   role keeps the AI from writing; it is not a defence against local users.
 - **Bound to 127.0.0.1.** Remote access goes only through the Cloudflare tunnel and the Firebase launcher

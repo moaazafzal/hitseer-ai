@@ -1,15 +1,15 @@
 # Progress
 
-## Status (2026-12-06)
+## Status (2026-12-07)
 
 Version 1.0 is built, tested and collecting. Phases 0-6 of [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md) are done;
 every feature's status is in [FEATURE_PARITY.md](FEATURE_PARITY.md).
 
 | | |
 | --- | --- |
-| Online | LIVE since 2026-12-06 10:30 CET: <https://hitseer-ai.web.app>, read-only build published by the GitHub Actions workflow `cloud` once an hour (since 2026-12-06 evening; four times a day before); database as an encrypted dump in the release `db` (key: secret `DB_KEY`, copies in `data/cloud-db-key.txt` and the owner's private companion repository); Firebase Spark, no billing. Nothing runs on the Mac |
-| Full app | <http://127.0.0.1:8710> only when started on a Mac (pause the workflow first, CLOUD.md). The Mac's worker, server and tunnel were stopped on 2026-12-06; its database is an older copy |
-| Tests | 217 offline passed (2026-12-06), 5 live passed (2026-12-05); online version: all 48 pages fine at 320, 390 and 1280 px, live site included |
+| Online | LIVE since 2026-12-06 10:30 CET: <https://hitseer-ai.web.app>, read-only build published by the GitHub Actions workflow `cloud` once an hour (since 2026-12-06 evening; four times a day before); database as an encrypted dump in the release `db` (key: secret `DB_KEY`, copy in the owner's private companion repository); Firebase Spark, no billing. 19 updates from 2026-12-06 23:30 to 2026-12-07 18:15 UTC, 54 to 66 minutes apart, all green |
+| Full app | Installed nowhere since 2026-12-07: the owner had the local folder and database deleted ([how to bring it back](CLOUD.md#running-the-full-app-on-a-mac-again)) |
+| Tests | 223 offline passed (2026-12-07, also in a fresh clone), 5 live passed (2026-12-05); online version: all 48 pages fine at 320, 390 and 1280 px, live site included |
 | Repo | github.com/moaazafzal/hitseer-ai, public since 2026-12-06 (free Actions minutes; no licence, all rights reserved) |
 
 ## Data after the first collection day (22:30)
@@ -29,6 +29,23 @@ every feature's status is in [FEATURE_PARITY.md](FEATURE_PARITY.md).
 | Database | first nightly backup taken; see Data health for the current size |
 
 ## Log
+
+### 2026-12-07
+
+- **The local copy is gone** (owner: "push eveything to git and remove the project locally so we will have good space").
+  Everything was on GitHub already except the X-Ray raw files, logs and the Mac's database; these are now in an archive
+  release of the owner's private companion repository, together with one fixed restore point of the cloud database. Tried
+  before deleting: a fresh clone set up as the README says passes all tests and builds both web versions, the private key opens the
+  cloud database, and lists, ideas, AI runs and X-Ray reports in it are the same as on the Mac.
+- **Studio checks held up every update since 05:21 UTC.** Found because updates took 14.5 minutes instead of 9.
+  `apple_dev_watch` (500 studios, 4 seconds each) never looked at its deadline: the run waited five minutes for it, cut it off,
+  and it was due again an hour later, so `cross_store` behind it had not run since 2026-12-06 05:00 UTC. Now
+  `apple_dev_watch`, `play_dev_watch` and `app_ads_txt` spread their daily list over as many updates as it takes, and
+  `cross_store` and `exodus_trackers` stop on time; a test fails when a long collection job does not check its deadline.
+  First update with it (18:15 UTC): 9.5 minutes, `cross_store` linked 183 games, `app_ads_txt` read 155 files (54 the
+  time before, its whole day until now).
+- **Play studio names with accents or `&`** were encoded twice, and Play answered 404 (The Pokémon Company, Circle Games
+  Teknoloji A.Ş. and others). Fixed; a studio without a page no longer comes first again in every run.
 
 ### 2026-12-06
 
@@ -231,16 +248,21 @@ every feature's status is in [FEATURE_PARITY.md](FEATURE_PARITY.md).
 
 ## Open
 
-1. After a few days of hourly runs: check that runs start (GitHub delays or skips some), how much each collects
-   and whether the daily cycles complete (`kv` `cycle:apple_charts_daily`); tune `--budget`
+1. **The catalogue grows by 1,000 to 2,000 games an hour** (28,985 on 2026-12-06, 57,009 on 2026-12-07 18:24 UTC), through links
+   to similar games and studio portfolios. Two of three new App Store games have fewer than 100 ratings, and most are years
+   old. The index that search pages load grows with it (3.2 to 6.4 MB compressed in a day), and so do the dump and the
+   export; at this pace search pages get slow within one or two weeks and few visits use up Firebase's 360 MB a day.
+   Proposal, for the owner to decide: do not keep old games that never charted and have few ratings (in `apple_discovery` and
+   `apple_dev_watch`), or leave them out of the export.
+2. After a few days of hourly runs: check whether the daily cycles complete (`kv` `cycle:<job>`); tune `--budget`
    ([CLOUD.md](CLOUD.md#limits-and-cost-0)).
-2. Owner: free tokens for Meta Ad Library, εxodus, Steam (see README); in the cloud they go into repository secrets
+3. Owner: free tokens for Meta Ad Library, εxodus, Steam (see README); in the cloud they go into repository secrets
    and the workflow's `env`. The Meta job (`ads_import`) is not in the cloud yet: move its Meta part into a lane when the
    token exists. More ad sources need the owner too: an application for TikTok's Commercial Content API, a Google Cloud
    login for Google's dataset.
-3. Review Movers / Opportunities once 7-14 days of history exist (Movers already works on hours of history).
-4. Test data left in the live database from API checks: list "Test watch" with Royal Match iOS, alert rule "Watch
+4. Review Movers / Opportunities once 7-14 days of history exist (Movers already works on hours of history).
+5. Test data left in the live database from API checks: list "Test watch" with Royal Match iOS, alert rule "Watch
    updates", saved search "sort games", manual tag `match3` on Royal Match iOS, API key "test", AI ideas 1-3. Delete
    them in the UI when no longer useful.
-5. Before any public launch under the HitSeer AI name: EUIPO / WIPO / USPTO search by a professional (the rename check
+6. Before any public launch under the HitSeer AI name: EUIPO / WIPO / USPTO search by a professional (the rename check
    was a desk check).

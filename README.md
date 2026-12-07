@@ -44,7 +44,7 @@ the `aquascout` database are unchanged, see [Docs/AGENTS.md](Docs/AGENTS.md#name
 ## Install
 
 ```bash
-cd ~/Desktop/Aqua/aqua-scout
+git clone https://github.com/moaazafzal/hitseer-ai.git && cd hitseer-ai
 python3 -m venv .venv && .venv/bin/pip install -e '.[dev]'
 (cd web && npm install && npm run build)
 cp .env.example .env              # optional: every setting has a default
@@ -124,7 +124,7 @@ python -m scout export-static DIR    # the online version's data files
 ## Use it from Claude Code (MCP)
 
 ```bash
-claude mcp add hitseer -s user -- ~/Desktop/Aqua/aqua-scout/.venv/bin/python -m scout mcp
+claude mcp add hitseer -s user -- "$PWD/.venv/bin/python" -m scout mcp    # in the project folder
 ```
 
 Tools: the 15 AppBird MCP tool names (`search_apps`, `get_app`, `app_metrics_history`, `get_developer`, `top_charts`,
@@ -201,7 +201,7 @@ data/               local only, never committed: backups, logs, X-Ray output, se
   `.gitignore`.
 - The online version's database dump lives in the release `db` of this public repository and contains everything
   (also password hashes and AI prompts), so it is only ever stored encrypted (AES-256; the key is the repository
-  secret `DB_KEY`, copies are in `data/cloud-db-key.txt` and the owner's private companion repository). Never upload
+  secret `DB_KEY`, the only copy is in the owner's private companion repository). Never upload
   a dump unencrypted. The website itself gets market data only.
 - Secrets never go into this repository. The database key, the admin password and the session key are backed up in
   the private companion repository, whose README has the restore steps.

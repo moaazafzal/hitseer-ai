@@ -19,6 +19,9 @@ It runs in two ways from the same code:
   The cloud database is the live one; a database on a Mac is a stale copy unless it was restored from the release.
   [CLOUD.md](CLOUD.md).
 - **Full app on a Mac:** worker + server bound to 127.0.0.1, with AI, X-Ray, watchlists, alerts, REST API and MCP.
+  Installed nowhere since 2026-12-07, when the owner had the local folder and database deleted for disk space;
+  [how to bring it back](CLOUD.md#running-the-full-app-on-a-mac-again). To change code, a clone and the README's
+  Install steps are enough: the tests create their own database.
   The earlier tunnel-based remote access ([REMOTE_ACCESS.md](REMOTE_ACCESS.md)) is switched off because its
   launcher would overwrite the online website.
 
@@ -36,7 +39,7 @@ register the domain before any public launch. Internal code names stay on purpos
 files and the MCP tool names keep working: Python package `scout`, CLI `python -m scout`, env prefix `SCOUT_`, the
 MCP server key the AI features use (`scout`, tools `mcp__scout__*`; register it for yourself as
 `claude mcp add hitseer ...`), database `aquascout`, role `aquascout_reader`, backups `aquascout-*.dump`, AI
-workspace `~/Library/Application Support/AquaScout/`, local folder `~/Desktop/Aqua/aqua-scout`. The LaunchAgent
+workspace `~/Library/Application Support/AquaScout/`. The local folder was `~/Desktop/Aqua/aqua-scout`. The LaunchAgent
 labels are `com.hitseer.worker` / `com.hitseer.server` / `com.hitseer.tunnel`; the Firebase project is `hitseer-ai`.
 
 ### Icon
@@ -169,8 +172,10 @@ point `SCOUT_DATA_DIR` at a temporary folder so they never touch `data/admin-pas
   wide table scrolls inside its card instead of widening the page; long unbroken values use `<Badge wrap>`.
   `scripts/online_check.py` fails when any page is wider than 320, 390 or 1280 px.
 - **Time-boxed jobs.** Cloud runs give each job a deadline. A new job with a long loop calls `_out_of_time(stats)` at
-  the top of each iteration (between requests, never inside a transaction) and, when it walks a fixed list, iterates
-  with `_rotating(key, items)` so the next run continues where it stopped. Put the job in a lane, `ANALYZE` or `SKIP`
+  the top of each iteration (between requests, never inside a transaction; `test_cloud.py` fails without it). One that
+  does not stop holds up the whole run for five minutes and keeps the jobs behind it in its lane from ever starting.
+  A job that walks a fixed list iterates with `_rotating(key, items)`, so the next run continues where it stopped; when
+  its query already returns only what is still due (studio pages, app-ads.txt), with `_rotating(key, rows, queue=True)`. Put the job in a lane, `ANALYZE` or `SKIP`
   in `scout/cloud.py` (a test fails otherwise); a job that takes the next batch of due rows each time may also go in
   `REPEAT`, so it runs again while its lane has time (never chart or feed captures). A job that walks a list once
   per period goes in `ROTATING` (not `EVERY_RUN`): with hourly runs it would otherwise capture the same charts up to
@@ -258,7 +263,8 @@ point `SCOUT_DATA_DIR` at a temporary folder so they never touch `data/admin-pas
   runs `pg_dump` / `pg_restore` inside the `pg` container. `save` refuses a database with fewer than 1,000 apps.
 - The repository is public and the release `db` holds the whole database (password hashes, AI prompts), so
   `deploy/cloud/db.sh` only ever uploads it encrypted (AES-256, `openssl enc -pbkdf2`, key `SCOUT_DB_KEY` = secret
-  `DB_KEY`; copies in `data/cloud-db-key.txt`, git-ignored, and the private companion repository). Never upload a
+  `DB_KEY`; the only copy is in the private companion repository, in the project it goes to the git-ignored
+  `data/cloud-db-key.txt`). Never upload a
   dump unencrypted, never give the key to other steps than restore and save, never print rows, keys or tokens in a
   step (logs are public).
   `static_export.py` reads market tables only and scrubs local paths (`LOCAL_PATH`); `tests/test_static_export.py`

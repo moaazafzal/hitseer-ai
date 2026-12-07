@@ -66,7 +66,8 @@ The browser does the work the server does in the full app, from exported JSON, s
   `SCOUT_CLOUD_EVERY_H` in the workflow is the hours between updates.
 - **How long:** collection 7 minutes in seven lanes at once, then up to 2 minutes of analysis; with restore, save,
   build and deploy the first full run took 9 minutes (2026-12-06; restore 20 s, save 10 s, build and export 25 s,
-  deploy 40 s). `timeout-minutes: 35`. Runs never overlap (`concurrency: cloud`).
+  deploy 40 s). Clearly more means that a job ignores its deadline: the run waits up to 5 minutes for it, and the jobs
+  behind it in its lane are missing from the summary in the log. `timeout-minutes: 35`. Runs never overlap (`concurrency: cloud`).
 - **Lanes** (`scout/cloud.py`), one thread each, so the polite pacing of different sources overlaps instead of adding
   up: `apple_rss` (charts, new apps, reviews), `apple_api` (Lookup enrichment, discovery, studio watch, cross-store
   links), `apple_web` (product pages), `play`, `steam`, `web` (app-ads.txt, εxodus), `snapchat` (ad gallery, about 280
@@ -80,7 +81,8 @@ The browser does the work the server does in the full app, from exported JSON, s
   - `EVERY_RUN`: the hourly US chart and the queue jobs (App Store enrichment, discovery and pages; Play refresh and
     discovery; Snapchat ads) get time in every run.
   - `ROTATING`: jobs that walk a list (App Store charts per country and genre, new-app feeds of every storefront,
-    reviews) run in every run while their cycle is open, until each item was done once. The next cycle starts
+    reviews, 500 App Store and 300 Play studios a day, 500 app-ads.txt files a day) run in every run while their cycle
+    is open, until each item was done once. The next cycle starts
     when the job's period has passed since the last cycle began (kv `cycle:<job>`), so the daily charts are
     captured once a day and the new-app feeds twice a day, however many runs a cycle takes.
   - Every other job runs when its schedule on the Mac has nearly come round again: after
@@ -91,7 +93,7 @@ The browser does the work the server does in the full app, from exported JSON, s
 - **Deadlines:** each job gets a deadline (`jobs.set_deadline`); its loops stop between two requests when time is up
   and record `stopped_at_deadline`. Jobs that walk a list keep a cursor (`cursor:<job>`) and their cycle
   (`cycle:<job>`: items left, start, end) in table `kv`, so the next run continues where this one stopped and no run
-  takes an item twice (`jobs._rotating`).
+  takes an item twice (`jobs._rotating`). Lists that hold only what is still due need no cursor (`queue=True`).
 - **Not run in the cloud:**
 
 | Job | Why |
@@ -121,11 +123,11 @@ The browser does the work the server does in the full app, from exported JSON, s
   60 days. The workflow's last step makes an empty commit when nothing was pushed for 45 days. If the schedule was
   paused anyway: Actions → cloud → Enable workflow, or `gh workflow enable cloud.yml`.
 - **Release storage:** release assets have no storage or bandwidth quota (each file must stay under 2 GiB). Each run
-  uploads one dump (about 62 MB on 2026-12-06, 28,985 apps) and deletes the oldest; it grows with the data; long
-  before 2 GiB, prune snapshots or split the dump.
+  uploads one dump (62 MB with 28,985 apps on 2026-12-06, 104 MB with 55,051 a day later) and deletes the oldest; it
+  grows with the data; long before 2 GiB, prune snapshots or split the dump.
 - **Firebase Hosting Spark:** 10 GB stored, 360 MB a day served. The site is about 175 MB of JSON (1,440 files,
   about 45 MB compressed); a deploy uploads only changed files. A visitor downloads only what a page needs: the app
-  index (`apps.json`, 3.2 MB compressed) once per visit for search pages, a game bundle (about 0.5 MB compressed)
+  index (`apps.json`, 6.4 MB compressed with 55,051 games, about 117 bytes a game) once per visit for search pages, a game bundle (about 0.5 MB compressed)
   per game page. Files are served with `no-cache`, so a repeat visit revalidates and gets a 304 when nothing
   changed. When a day's transfer is used up, Firebase stops serving until the next day. Keep few old releases:
   Firebase console → Hosting → release storage settings (set to 5). Hourly deploys are fine: each uploads only the
@@ -135,7 +137,7 @@ The browser does the work the server does in the full app, from exported JSON, s
   that is blocked collects less, nothing is invented.
 - **Visibility:** the website has no sign-in (Firebase Hosting serves static files; a login needs a server or the
   paid Blaze plan). Anyone with the link can read it; it is marked `noindex` and linked from nowhere. Only market
-  data is exported ([below](#privacy-of-the-export)).
+  data is exported ([below](#privacy)).
 
 ## Privacy
 
@@ -147,9 +149,9 @@ linked a publisher by hand, disk and backup details, and replaces local paths in
 **Database dumps.** The release `db` holds the **whole** database, including password hashes and AI prompts, and the
 repository is public, so `deploy/cloud/db.sh` only ever uploads it encrypted: AES-256-CBC with a key derived by
 PBKDF2 (200,000 iterations, random salt), `openssl enc ... -pass env:SCOUT_DB_KEY`, so the key never appears on a
-command line or in a log. The key is the repository secret `DB_KEY`, which GitHub never shows again; copies are in
-`data/cloud-db-key.txt` on the Mac (outside git) and in the owner's private companion repository (below). Without the
-key no dump can be read: losing the secret and every copy means starting the database again. `db.sh` refuses to run
+command line or in a log. The key is the repository secret `DB_KEY`, which GitHub never shows again; the only
+copy is in the owner's private companion repository (below; the Mac's copy went with the local folder on 2026-12-07).
+Without the key no dump can be read: losing the secret and the copy means starting the database again. `db.sh` refuses to run
 without the key, and a dump that does not decrypt to a `pg_dump` archive is never loaded. The unencrypted dumps of the
 private days were deleted from the release before the repository went public.
 
@@ -206,11 +208,15 @@ Use the file name `cloud.yml`: `gh workflow disable cloud` once answered "Could 
 
 ## Running the full app on a Mac again
 
+No Mac has a copy since 2026-12-07. First install the project ([README](../README.md#install), without `init`) and put
+the owner's private files in place (`data/` and `.env` from the private companion repository; the database key is in
+`data/cloud-db-key.txt`). X-Ray also needs the Aqua extractor. Then:
+
 1. `gh workflow disable cloud.yml`, so two collectors do not write two diverging databases (a waiting timer sees that and
    does nothing).
 2. `SCOUT_DB_KEY=$(cat data/cloud-db-key.txt) deploy/cloud/db.sh fetch /tmp/aquascout.dump` (downloads and
    decrypts the newest dump), then
-   `dropdb aquascout; createdb aquascout; pg_restore --no-owner --no-acl -d aquascout /tmp/aquascout.dump`,
+   `dropdb --if-exists aquascout; createdb aquascout; pg_restore --no-owner --no-acl -d aquascout /tmp/aquascout.dump`,
    `rm /tmp/aquascout.dump` and `.venv/bin/python -m scout init`.
 3. Start the worker and the server as in the README.
 4. Back to the cloud: stop the worker, dump and `seed` as in Setup step 3, `gh workflow enable cloud.yml`,
